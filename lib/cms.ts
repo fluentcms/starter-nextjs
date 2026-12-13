@@ -1,4 +1,5 @@
 import "server-only";
+import { FluentCmsClient } from "@fluentcms/client";
 import { createClient } from "@/cms/fluentcms";
 
 function requireEnv(name: "FLUENTCMS_URL" | "FLUENTCMS_KEY"): string {
@@ -9,10 +10,20 @@ function requireEnv(name: "FLUENTCMS_URL" | "FLUENTCMS_KEY"): string {
   return value;
 }
 
-// A function, so that importing this module reads no environment and `next build` needs none.
-export function getCms() {
-  return createClient({
+// Functions, so that importing this module reads no environment and `next build` needs none.
+export function getClient() {
+  return new FluentCmsClient({
     baseUrl: requireEnv("FLUENTCMS_URL"),
     headers: { Authorization: `ApiKey ${requireEnv("FLUENTCMS_KEY")}` },
+    timeoutMs: 10_000,
   });
+}
+
+export function getCms() {
+  return createClient(getClient());
+}
+
+export function cmsUrl(path: string): string {
+  const base = requireEnv("FLUENTCMS_URL").replace(/\/*$/, "/");
+  return new URL(path.replace(/^\//, ""), base).toString();
 }
