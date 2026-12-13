@@ -2,7 +2,7 @@
 
 The official Next.js frontend starter for [FluentCMS](https://github.com/fluentcms/FluentCMS), a headless CMS for .NET. It targets Next.js 16 (App Router, TypeScript, Tailwind CSS v4) and Node 24.
 
-This is the scaffold; the pages and the full guide come later.
+It lists and shows the articles of the Blog sample; the full guide comes later. The site's locales are listed in `lib/locales.ts`. Images load in the visitor's browser from `FLUENTCMS_URL`, so that address must be reachable from there.
 
 ## Commands
 
