@@ -1,0 +1,2 @@
+# The generator writes LF and `--check` compares bytes.
+cms/** text eol=lf
