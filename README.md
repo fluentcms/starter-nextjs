@@ -43,7 +43,7 @@ The admin is at `https://localhost:5443/admin/`.
 
 ### From the Docker image
 
-The released image runs in the Production environment and listens on plain HTTP. The admin signs in over HTTPS only, so this set-up gives the host the ASP.NET Core development certificate. It is for trying the starter on your machine; see [Run with Docker](https://github.com/fluentcms/FluentCMS/blob/main/docs/docker.md) for production.
+The released image runs in the Production environment and listens on plain HTTP. In Production a webhook to a local `http` address is refused; [A local target](#a-local-target) has the local-only settings. The admin signs in over HTTPS only, so this set-up gives the host the ASP.NET Core development certificate. It is for trying the starter on your machine; see [Run with Docker](https://github.com/fluentcms/FluentCMS/blob/main/docs/docker.md) for production.
 
 In a new folder, export the certificate and choose a password for the file:
 
@@ -103,7 +103,7 @@ Run the second command once `docker compose ps` shows the host as healthy. It ma
 | Settings | `appsettings.Development.json` | environment variables in `compose.yaml` |
 | The `fluentcms` tool | `dotnet fluentcms …` in the project | `docker compose run --rm cms fluentcms …` |
 | Type generation | from the project (`--host`) | from the running host (`--url`) |
-| Webhook to a site on your machine | works | [does not](#a-local-target) |
+| Webhook to a site on your machine | works | [only with local-only settings](#a-local-target) |
 
 `FluentCms__Media__Local__Root` puts uploaded files on the `/data` volume, beside the database. Without it they stay in the container and are lost when it is recreated, as after a change to `compose.yaml`.
 
@@ -218,12 +218,27 @@ The template host runs in Development, where an `http` target is allowed. A loop
 
 Leave it off on a host where not every receiver is internal.
 
-The Docker image runs in Production, where the target must use `https`, so a site on `http://localhost:3000` cannot receive deliveries from it. Inside the container, `localhost` is the container itself. The name of your machine there is `host.docker.internal` (Docker Desktop on Windows and macOS; on Linux add `extra_hosts: ["host.docker.internal:host-gateway"]` to the service), but `http` to that name is refused too. Deploy the site with an `https` address, or give your local site a public `https` address with a tunnel, and use that address as the target. `AllowPrivateNetworks` is not needed for a public address.
+The Docker image runs in Production. There the target must use `https`, so `http://localhost:3100/api/revalidate` is refused with 422 (`FCMS1561`). Inside the container, `localhost` is the container itself, and the name of your machine there is `host.docker.internal`. That address is private, so it needs `AllowPrivateNetworks` too, and `http` needs Development.
+
+For local use only, change the `cms` service in `compose.yaml` like this, and run `docker compose up -d` again:
+
+```yaml
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      FluentCms__Webhooks__AllowPrivateNetworks: "true"
+    # Linux only; Docker Desktop on Windows and macOS knows the name
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+Add these beside the other `environment` values; `extra_hosts` goes at the level of `image`. Run the site on your machine with `npm run build` and `npm start -- -p 3100`, and use `http://host.docker.internal:3100/api/revalidate` as the target. Port 3100 here is only an example; use the port the site listens on. The `extra_hosts` line was not tried on Linux.
+
+Do not keep these lines on a deployed host. It stays in Production, with `AllowPrivateNetworks` off and a public `https` target, such as `https://<site>/api/revalidate`. The host reports `AllowPrivateNetworks` outside Development as an insecure default. A local site can also get a public `https` address with a tunnel, which needs none of these lines.
 
 ### Add it
 
 1. In the admin, open Settings, Webhooks, and choose "New webhook".
-2. Give it a name. As the address, enter `http://localhost:3000/api/revalidate` for the template host, or `https://<site>/api/revalidate`. The field's hint says `https`; a host in Development accepts `http`.
+2. Give it a name. As the address, enter `http://localhost:3000/api/revalidate` for the template host, `http://host.docker.internal:3100/api/revalidate` for the Docker image set up as in [A local target](#a-local-target), or `https://<site>/api/revalidate`. The field's hint says `https`; a host in Development accepts `http`.
 3. Under Events, select "Cache invalidated" (`cache.invalidated`), then "Create the webhook".
 4. The host shows the signing secret once. Press "Show value" or "Copy", put it in `.env.local` as `FLUENTCMS_WEBHOOK_SECRET`, and restart the site.
 5. Press "Send a ping", then "Refresh". The list of deliveries should say "Delivered 200".
@@ -306,7 +321,7 @@ Set the four variables in the server's environment. The build needs no FluentCMS
 
 **Creating the webhook fails with `FCMS1562`.** The address is loopback or private and `AllowPrivateNetworks` is off, or the host was not restarted after you set it.
 
-**Creating the webhook fails with `FCMS1561`.** The host is not in Development, so the address must use `https`.
+**Creating the webhook fails with `FCMS1561`.** The host is not in Development, so the address must use `https`. For the Docker image, see [A local target](#a-local-target).
 
 ## License
 
