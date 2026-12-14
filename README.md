@@ -71,6 +71,7 @@ services:
       - "127.0.0.1:8443:8443"
     environment:
       FLUENTCMS_SAMPLE: blog
+      FluentCms__Media__Local__Root: /data/media
       FluentCms__PublicOrigin: https://localhost:8443
       FluentCms__Security__AllowGeneratedSigningKey: "true"
       FluentCms__Security__AllowUnencryptedKeyRing: "true"
@@ -103,6 +104,8 @@ Run the second command once `docker compose ps` shows the host as healthy. It ma
 | The `fluentcms` tool | `dotnet fluentcms …` in the project | `docker compose run --rm cms fluentcms …` |
 | Type generation | from the project (`--host`) | from the running host (`--url`) |
 | Webhook to a site on your machine | works | [does not](#a-local-target) |
+
+`FluentCms__Media__Local__Root` puts uploaded files on the `/data` volume, beside the database. Without it they stay in the container and are lost when it is recreated, as after a change to `compose.yaml`.
 
 A setting of the host is an environment variable here, with `__` between the parts of its name: `FluentCms:Admin:PreviewOrigins:0` is `FluentCms__Admin__PreviewOrigins__0`. The template host takes the same settings from `appsettings.Development.json`. After a change to `compose.yaml`, run `docker compose up -d` again.
 
@@ -181,7 +184,7 @@ A draft shows on the site inside the admin's preview pane. The host needs two se
 
 3. `FLUENTCMS_ADMIN_ORIGIN` in `.env.local`: the admin's origin, exactly `https://host[:port]`, in lowercase, with no default port and no path. When the value is not an origin, the server logs a warning at start, nothing may frame the site and the preview sends no messages.
 
-Then open an article in the admin and press Preview. The pane shows the draft with a banner, and a save refreshes it. The "Published page" switch shows the published page. "Exit preview" in the banner leaves the preview and goes to the published article.
+Then open an article in the admin and press Preview. The pane shows the draft with a banner, and a save refreshes it. The "Published page" switch shows the published page. "Exit preview" in the banner leaves the preview and goes to the published article, or to the list when there is none.
 
 The admin is served over HTTPS only, so the frame is cross-site even on your machine. The preview cookies are `SameSite=None; Secure; Partitioned`. This was tried in Chromium-based browsers, with the site on `http://localhost`. Safari, Firefox and a browser that blocks third-party cookies were not tried, and neither was a deployed cross-site frame over HTTPS. A site on plain HTTP under a host name other than `localhost` cannot be previewed.
 
