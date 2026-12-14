@@ -3,7 +3,7 @@ import { FluentCmsProblem } from "@fluentcms/client";
 import { cookies, draftMode } from "next/headers";
 import type { Article } from "@/cms/fluentcms";
 import { getPreviewCms } from "./cms";
-import { isLocale, type Locale } from "./locales";
+import { isLocale, locales, type Locale } from "./locales";
 import { readBodyImages, type Image } from "./media";
 import { articlePath } from "./paths";
 
@@ -25,7 +25,13 @@ const defaultLifetime = 600;
 const longestLifetime = 86_400;
 
 const entryId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const tokenShape = /^[A-Za-z0-9._~+/=-]{16,4096}$/;
+const tokenShape = /^[A-Za-z0-9._~+/=-]+$/;
+
+// A browser drops a cookie whose name and value pass 4096 bytes. The value is base64url (4 characters per 3 bytes, kept
+// as is by the cookie's URI encoding) of the session's JSON, in which no character of a token is escaped.
+const cookieLimit = 4096;
+const sessionOverhead = JSON.stringify({ token: "", id: "00000000-0000-0000-0000-000000000000", locale: "" }).length + Math.max(...locales.map((locale) => locale.length));
+const longestToken = Math.floor(((cookieLimit - sessionCookie.length - 1) * 3) / 4) - sessionOverhead;
 
 // One path segment of the site's article route: no separator, escape, dot segment, space or control character.
 export function isSlug(value: unknown): value is string {
@@ -41,7 +47,7 @@ export function isSlug(value: unknown): value is string {
 
 export function parseSession(input: { token?: unknown; id?: unknown; locale?: unknown }): PreviewSession | null {
   const { token, id, locale } = input;
-  if (typeof token !== "string" || !tokenShape.test(token)) {
+  if (typeof token !== "string" || token.length < 16 || token.length > longestToken || !tokenShape.test(token)) {
     return null;
   }
   if (typeof id !== "string" || !entryId.test(id)) {
