@@ -231,7 +231,7 @@ For local use only, change the `cms` service in `compose.yaml` like this, and ru
       - "host.docker.internal:host-gateway"
 ```
 
-Add these beside the other `environment` values; `extra_hosts` goes at the level of `image`. Run the site on your machine with `npm run build` and `npm start -- -p 3100`, and use `http://host.docker.internal:3100/api/revalidate` as the target. Port 3100 here is only an example; use the port the site listens on. The `extra_hosts` line was not tried on Linux.
+Add these beside the other `environment` values; `extra_hosts` goes at the level of `image`. Run the site on your machine with `npm run build` and `npm start -- -p 3100`, and use `http://host.docker.internal:3100/api/revalidate` as the target. Port 3100 here is only an example; use the port the site listens on. On Linux with Docker Engine the name does not resolve without the `extra_hosts` line.
 
 Do not keep these lines on a deployed host. It stays in Production, with `AllowPrivateNetworks` off and a public `https` target, such as `https://<site>/api/revalidate`. The host reports `AllowPrivateNetworks` outside Development as an insecure default. A local site can also get a public `https` address with a tunnel, which needs none of these lines.
 
