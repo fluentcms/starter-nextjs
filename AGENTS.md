@@ -1,0 +1,67 @@
+# AGENTS.md
+
+Instructions for a coding agent working in this project, a site made from [starter-nextjs](https://github.com/fluentcms/starter-nextjs). [README.md](README.md) has the same ground in more detail.
+
+It is a Next.js 16 app (App Router, TypeScript, Tailwind CSS v4, Node 24) that reads published content of a [FluentCMS](https://github.com/fluentcms/FluentCMS) host through its Delivery API with `@fluentcms/client`. It previews drafts inside the FluentCMS admin and revalidates its cache when the host's webhook says so. Its pages are those of the Blog sample's articles.
+
+## Layout
+
+| Path | Holds |
+| --- | --- |
+| `app/[locale]/` | the pages: the article list, its further pages and an article, with loading, not-found and error states |
+| `app/api/preview/`, `app/api/preview/exit/` | the start and the end of a draft preview |
+| `app/api/revalidate/` | the webhook's target |
+| `components/` | the React components, among them the preview banner and the bridge to the admin |
+| `lib/` | the CMS client (`cms.ts`), the cached reads (`articles.ts`), their tags (`tags.ts`), the locales (`locales.ts`), preview (`preview.ts`) and the signature check (`webhook.ts`) |
+| `cms/` | the types generated from the host's schema |
+| `proxy.ts` | the response headers set per request: `frame-ancestors` and `Referrer-Policy` |
+| `instrumentation.ts` | the warning at server start for a malformed `FLUENTCMS_ADMIN_ORIGIN` |
+| `scripts/generate.mjs` | what `npm run cms:generate` runs |
+
+## Commands
+
+```bash
+npm ci
+npm run dev
+npm run lint
+npm run typecheck
+npm run build
+npm run cms:generate -- --host <host project folder>
+npm run cms:generate -- --url <host origin>
+```
+
+`cms:generate` needs the .NET 10 SDK. The `--url` form reads a management key from `FLUENTCMS_TOKEN`. Add `--check` to fail on a stale file without writing it. There are no tests; run lint, type-check and build before you say a change works. The server reads `.env.local`, made from `.env.example`.
+
+## Rules that are easy to break
+
+- `cms/fluentcms.ts` is generated. Never edit it; change the content types on the host and generate it again.
+- The CMS client and every key, token and secret stay in modules that only the server runs. A module that reads one imports `server-only`, as `lib/cms.ts` does, and no variable gets the `NEXT_PUBLIC_` prefix.
+- Every cached read carries its tags from `lib/tags.ts`, for each type it populates, or the webhook cannot reach it.
+- Nothing reads the host at build time: `next build` must pass with no `.env.local` and no host. Read the host inside `use cache` or after `connection()`, and call `getCms()` there, not at module level.
+- The preview route proves the token by reading the draft before it turns Draft Mode on. A preview token is never sent together with the key, and never logged.
+- The webhook route verifies the signature over the raw bytes before it parses them.
+- Every dependency is pinned to an exact version. Do not add one without saying so.
+- Facts about Next.js come from the documentation of the installed version in `node_modules/next/dist/docs/`, not from memory.
+
+## More
+
+- [README.md](README.md) of this project
+- [The frontend guide of FluentCMS](https://github.com/fluentcms/FluentCMS/blob/main/docs/agents/frontend.md)
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -4,6 +4,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # eslint-config-next 16.5.1 accepts TypeScript below 6.1 only, and the build fails on 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # The types follow the Node major of .nvmrc.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
