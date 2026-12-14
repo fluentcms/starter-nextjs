@@ -23,6 +23,17 @@ export function getCms() {
   return createClient(getClient());
 }
 
+// A preview token reads its one draft on its own: the host refuses a request that also carries the key.
+export function getPreviewCms(token: string) {
+  return createClient(
+    new FluentCmsClient({
+      baseUrl: requireEnv("FLUENTCMS_URL"),
+      headers: { Authorization: `Preview ${token}` },
+      timeoutMs: 10_000,
+    }),
+  );
+}
+
 export function cmsUrl(path: string): string {
   const base = requireEnv("FLUENTCMS_URL").replace(/\/*$/, "/");
   return new URL(path.replace(/^\//, ""), base).toString();
