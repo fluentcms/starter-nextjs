@@ -32,7 +32,7 @@ dotnet run
 
 The host runs in the Development environment on `http://localhost:5080` and `https://localhost:5443`. The first start creates the database and the sample content.
 
-In a second terminal, in `BlogHost`, make the first administrator. The command asks for the password twice, at least 12 characters.
+In a second terminal, in `BlogHost`, make the first administrator. The command asks for the password twice (at least 12 characters) and prints its log lines around the prompts.
 
 ```bash
 dotnet tool restore
@@ -75,6 +75,7 @@ services:
       FluentCms__Security__AllowGeneratedSigningKey: "true"
       FluentCms__Security__AllowUnencryptedKeyRing: "true"
       FluentCms__Admin__PreviewOrigins__0: http://localhost:3000
+      Logging__Console__LogToStandardErrorThreshold: Trace
       ASPNETCORE_HTTPS_PORTS: "8443"
       ASPNETCORE_Kestrel__Certificates__Default__Path: /certs/https.pfx
       ASPNETCORE_Kestrel__Certificates__Default__Password: ${CERT_PASSWORD:?set it in .env}
@@ -87,10 +88,21 @@ volumes:
 
 ```bash
 docker compose up -d
-docker compose run --rm --no-deps cms fluentcms user create --email you@example.com --role "Super Admin"
+docker compose run --rm cms fluentcms user create --email you@example.com --role "Super Admin"
 ```
 
-The second command makes the first administrator and asks for the password twice. Run it once the host is healthy (`docker compose ps`). The host is on `http://localhost:8080`, and the admin on `https://localhost:8443/admin/`.
+Run the second command once `docker compose ps` shows the host as healthy. It makes the first administrator and asks for the password twice (at least 12 characters). The host is on `http://localhost:8080`, and the admin on `https://localhost:8443/admin/`.
+
+#### Where the Docker path differs
+
+| | Template host | Docker image |
+| --- | --- | --- |
+| Environment | Development | Production |
+| Host and admin | `http://localhost:5080`, `https://localhost:5443/admin/` | `http://localhost:8080`, `https://localhost:8443/admin/` |
+| Settings | `appsettings.Development.json` | environment variables in `compose.yaml` |
+| The `fluentcms` tool | `dotnet fluentcms …` in the project | `docker compose run --rm cms fluentcms …` |
+| Type generation | from the project (`--host`) | from the running host (`--url`) |
+| Webhook to a site on your machine | works | [does not](#a-local-target) |
 
 A setting of the host is an environment variable here, with `__` between the parts of its name: `FluentCms:Admin:PreviewOrigins:0` is `FluentCms__Admin__PreviewOrigins__0`. The template host takes the same settings from `appsettings.Development.json`. After a change to `compose.yaml`, run `docker compose up -d` again.
 
@@ -107,10 +119,10 @@ dotnet fluentcms apikey create --name site --class delivery --role Editor --no-b
 Docker, in the folder of `compose.yaml`:
 
 ```bash
-docker compose run --rm -T --no-deps cms fluentcms apikey create --name site --class delivery --role Editor
+docker compose run --rm -T cms fluentcms apikey create --name site --class delivery --role Editor
 ```
 
-The key is printed once. In the site folder:
+The key is shown once, on a line of its own that starts with `fcms_dk_`. In the site folder:
 
 ```bash
 cp .env.example .env.local
@@ -159,19 +171,19 @@ A draft shows on the site inside the admin's preview pane. The host needs two se
    }
    ```
 
-2. The preview template of `article`, in the admin's settings (area `preview`):
+2. The preview template of `article`. In the admin, open Settings, Site settings, Preview, put this JSON in Templates and save:
 
-   ```text
-   http://localhost:3000/api/preview?token={token}&id={id}&locale={locale}&slug={slug}
+   ```json
+   { "article": "http://localhost:3000/api/preview?token={token}&id={id}&locale={locale}&slug={slug}" }
    ```
 
    For a deployed site, use `https://<site>` in place of `http://localhost:3000`.
 
 3. `FLUENTCMS_ADMIN_ORIGIN` in `.env.local`: the admin's origin, exactly `https://host[:port]`, in lowercase, with no default port and no path. When the value is not an origin, the server logs a warning at start, nothing may frame the site and the preview sends no messages.
 
-Then open an article in the admin and open its preview. The pane shows the draft with a banner, and a save refreshes it. The pane's published view shows the published page. "Exit preview" in the banner leaves the preview and goes to the published article.
+Then open an article in the admin and press Preview. The pane shows the draft with a banner, and a save refreshes it. The "Published page" switch shows the published page. "Exit preview" in the banner leaves the preview and goes to the published article.
 
-The admin is served over HTTPS only, so the frame is cross-site even on your machine. The preview cookies are `SameSite=None; Secure; Partitioned`. This was tried in Chromium, with the site on `http://localhost`. Safari, Firefox and a browser that blocks third-party cookies were not tried, and neither was a deployed cross-site frame over HTTPS. A site on plain HTTP under a host name other than `localhost` cannot be previewed.
+The admin is served over HTTPS only, so the frame is cross-site even on your machine. The preview cookies are `SameSite=None; Secure; Partitioned`. This was tried in Chromium-based browsers, with the site on `http://localhost`. Safari, Firefox and a browser that blocks third-party cookies were not tried, and neither was a deployed cross-site frame over HTTPS. A site on plain HTTP under a host name other than `localhost` cannot be previewed.
 
 Two limits to know about:
 
@@ -203,11 +215,17 @@ The template host runs in Development, where an `http` target is allowed. A loop
 
 Leave it off on a host where not every receiver is internal.
 
-The Docker image runs in Production, where the target must use `https`. A site on `http://localhost:3000` cannot receive deliveries from it. Deploy the site with an `https` address, or give your local site a public `https` address with a tunnel, and use that address as the target.
+The Docker image runs in Production, where the target must use `https`, so a site on `http://localhost:3000` cannot receive deliveries from it. Inside the container, `localhost` is the container itself. The name of your machine there is `host.docker.internal` (Docker Desktop on Windows and macOS; on Linux add `extra_hosts: ["host.docker.internal:host-gateway"]` to the service), but `http` to that name is refused too. Deploy the site with an `https` address, or give your local site a public `https` address with a tunnel, and use that address as the target. `AllowPrivateNetworks` is not needed for a public address.
 
 ### Add it
 
-In the admin, add a webhook with the URL `http://localhost:3000/api/revalidate` (or `https://<site>/api/revalidate`) and the event `cache.invalidated`. The host shows the signing secret once, when the webhook is created. Put it in `.env.local` as `FLUENTCMS_WEBHOOK_SECRET` and restart the site. Then send the test delivery and check the webhook's delivery log: it should answer 200.
+1. In the admin, open Settings, Webhooks, and choose "New webhook".
+2. Give it a name. As the address, enter `http://localhost:3000/api/revalidate` for the template host, or `https://<site>/api/revalidate`. The field's hint says `https`; a host in Development accepts `http`.
+3. Under Events, select "Cache invalidated" (`cache.invalidated`), then "Create the webhook".
+4. The host shows the signing secret once. Press "Show value" or "Copy", put it in `.env.local` as `FLUENTCMS_WEBHOOK_SECRET`, and restart the site.
+5. Press "Send a ping", then "Refresh". The list of deliveries should say "Delivered 200".
+
+Now change an article and publish it: the site shows the change on the next request, without a rebuild.
 
 | Answer in the delivery log | Meaning |
 | --- | --- |
@@ -234,7 +252,7 @@ npm run cms:generate -- --host ../BlogHost
 From a running host, which is the way with the Docker image, with a key of the class `management`:
 
 ```bash
-docker compose run --rm -T --no-deps cms fluentcms apikey create --name types --class management --role "Super Admin"
+docker compose run --rm -T cms fluentcms apikey create --name types --class management --role "Super Admin"
 ```
 
 ```powershell
@@ -280,6 +298,12 @@ Set the four variables in the server's environment. The build needs no FluentCMS
 `npm ci` warns that `eslint-plugin-import`, `eslint-plugin-jsx-a11y` and `eslint-plugin-react`, which `eslint-config-next` 16.5.1 brings in, declare ESLint up to 9. ESLint 10 is installed, and install and lint pass.
 
 ## Troubleshooting
+
+**Port 3000 is taken.** `npm run dev` moves to another port and says so; `npm start` stops with `EADDRINUSE`. Choose a port with `npm run dev -- -p 3100` or `npm start -- -p 3100`, and use it in the preview origin, the preview template and the webhook's address.
+
+**Creating the webhook fails with `FCMS1562`.** The address is loopback or private and `AllowPrivateNetworks` is off, or the host was not restarted after you set it.
+
+**Creating the webhook fails with `FCMS1561`.** The host is not in Development, so the address must use `https`.
 
 ## License
 
