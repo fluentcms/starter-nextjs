@@ -1,44 +1,313 @@
 # starter-nextjs
 
-The official Next.js frontend starter for [FluentCMS](https://github.com/fluentcms/FluentCMS), a headless CMS for .NET. It targets Next.js 16 (App Router, TypeScript, Tailwind CSS v4) and Node 24.
+The official Next.js frontend starter for [FluentCMS](https://github.com/fluentcms/FluentCMS), a headless CMS for .NET. It uses Next.js 16 (App Router, TypeScript), Node 24 and Tailwind CSS v4. It shows the articles of the Blog sample: a paged list and an article page in `en` and `fr`, a draft preview inside the FluentCMS admin, and revalidation by webhook.
 
-It lists and shows the articles of the Blog sample; the full guide comes later. The site's locales are listed in `lib/locales.ts`. Images load in the visitor's browser from `FLUENTCMS_URL`, so that address must be reachable from there.
+To get it, choose "Use this template" on GitHub and clone your new repository, or run:
 
-## Commands
+```bash
+npx create-next-app --example https://github.com/fluentcms/starter-nextjs my-site
+```
+
+The commands below run on Windows in PowerShell. Where a POSIX shell needs another command, both are given.
+
+## Requirements
+
+- Node 24 (`.nvmrc`) and npm.
+- The .NET 10 SDK. A host from the template needs it. A host from the Docker image needs it for the HTTPS certificate and to generate types.
+- For the Docker path, Docker with Compose.
+
+## Run a FluentCMS host
+
+Take one of the two paths. Keep the host in a folder of its own, outside the site.
+
+### From the template
+
+```bash
+dotnet new install FluentCMS.Templates@1.0.0
+dotnet new fluentcms -n BlogHost --sample blog
+cd BlogHost
+dotnet dev-certs https --trust
+dotnet run
+```
+
+The host runs in the Development environment on `http://localhost:5080` and `https://localhost:5443`. The first start creates the database and the sample content.
+
+In a second terminal, in `BlogHost`, make the first administrator. The command asks for the password twice (at least 12 characters) and prints its log lines around the prompts.
+
+```bash
+dotnet tool restore
+dotnet fluentcms user create --email you@example.com --role "Super Admin" --no-build --environment Development
+```
+
+The admin is at `https://localhost:5443/admin/`.
+
+### From the Docker image
+
+The released image runs in the Production environment and listens on plain HTTP. The admin signs in over HTTPS only, so this set-up gives the host the ASP.NET Core development certificate. It is for trying the starter on your machine; see [Run with Docker](https://github.com/fluentcms/FluentCMS/blob/main/docs/docker.md) for production.
+
+In a new folder, export the certificate and choose a password for the file:
+
+```bash
+dotnet dev-certs https --trust
+dotnet dev-certs https --export-path fluentcms-cert.pfx --password <password>
+```
+
+On Linux, the container's user must be able to read the file (`chmod 644 fluentcms-cert.pfx`).
+
+Put the same password in a file `.env` in that folder:
+
+```ini
+CERT_PASSWORD=<password>
+```
+
+Add a `compose.yaml` beside it:
+
+```yaml
+services:
+  cms:
+    image: ghcr.io/fluentcms/fluentcms:1.0.0
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8443:8443"
+    environment:
+      FLUENTCMS_SAMPLE: blog
+      FluentCms__Media__Local__Root: /data/media
+      FluentCms__PublicOrigin: https://localhost:8443
+      FluentCms__Security__AllowGeneratedSigningKey: "true"
+      FluentCms__Security__AllowUnencryptedKeyRing: "true"
+      FluentCms__Admin__PreviewOrigins__0: http://localhost:3000
+      Logging__Console__LogToStandardErrorThreshold: Trace
+      ASPNETCORE_HTTPS_PORTS: "8443"
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /certs/https.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${CERT_PASSWORD:?set it in .env}
+    volumes:
+      - fluentcms-data:/data
+      - ./fluentcms-cert.pfx:/certs/https.pfx:ro
+volumes:
+  fluentcms-data:
+```
+
+```bash
+docker compose up -d
+docker compose run --rm cms fluentcms user create --email you@example.com --role "Super Admin"
+```
+
+Run the second command once `docker compose ps` shows the host as healthy. It makes the first administrator and asks for the password twice (at least 12 characters). The host is on `http://localhost:8080`, and the admin on `https://localhost:8443/admin/`.
+
+#### Where the Docker path differs
+
+| | Template host | Docker image |
+| --- | --- | --- |
+| Environment | Development | Production |
+| Host and admin | `http://localhost:5080`, `https://localhost:5443/admin/` | `http://localhost:8080`, `https://localhost:8443/admin/` |
+| Settings | `appsettings.Development.json` | environment variables in `compose.yaml` |
+| The `fluentcms` tool | `dotnet fluentcms …` in the project | `docker compose run --rm cms fluentcms …` |
+| Type generation | from the project (`--host`) | from the running host (`--url`) |
+| Webhook to a site on your machine | works | [does not](#a-local-target) |
+
+`FluentCms__Media__Local__Root` puts uploaded files on the `/data` volume, beside the database. Without it they stay in the container and are lost when it is recreated, as after a change to `compose.yaml`.
+
+A setting of the host is an environment variable here, with `__` between the parts of its name: `FluentCms:Admin:PreviewOrigins:0` is `FluentCms__Admin__PreviewOrigins__0`. The template host takes the same settings from `appsettings.Development.json`. After a change to `compose.yaml`, run `docker compose up -d` again.
+
+## Delivery key and environment
+
+The site reads the host with a key of the class `delivery`. Its role needs `content.article.read`, `content.author.read` and `content.tag.read`; the `Editor` role of a new host has them.
+
+Template host, in `BlogHost`:
+
+```bash
+dotnet fluentcms apikey create --name site --class delivery --role Editor --no-build --environment Development
+```
+
+Docker, in the folder of `compose.yaml`:
+
+```bash
+docker compose run --rm -T cms fluentcms apikey create --name site --class delivery --role Editor
+```
+
+The key is shown once, on a line of its own that starts with `fcms_dk_`. In the site folder:
+
+```bash
+cp .env.example .env.local
+```
+
+Then fill in `.env.local`. All four variables are read on the server only.
+
+| Variable | Template host | Docker image | Use |
+| --- | --- | --- | --- |
+| `FLUENTCMS_URL` | `http://localhost:5080` | `http://localhost:8080` | the host's origin |
+| `FLUENTCMS_KEY` | `<key>` | `<key>` | the delivery key |
+| `FLUENTCMS_WEBHOOK_SECRET` | `<secret>` | `<secret>` | the [webhook](#webhook)'s signing secret; empty until you add one |
+| `FLUENTCMS_ADMIN_ORIGIN` | `https://localhost:5443` | `https://localhost:8443` | the admin's origin, for [preview](#preview) |
+
+The server reads `.env.local` when it starts, so restart it after a change.
+
+## Run the site
 
 ```bash
 npm ci
-cp .env.example .env.local
 npm run dev
+```
+
+Open `http://localhost:3000`. It redirects to `/en/articles`, the list of the sample's articles. Open an article, and switch to `fr` with the language links. Images load in the visitor's browser from `FLUENTCMS_URL`; private media is not shown.
+
+The webhook section below is easier to check against a production build, which caches pages as a deployed site does:
+
+```bash
 npm run build
 npm start
-npm run lint
-npm run typecheck
 ```
 
-## Environment
+## Preview
 
-All are server-side.
+A draft shows on the site inside the admin's preview pane. The host needs two settings, and the site one.
 
-| Variable | Use |
+1. The host's preview origin, the origin the admin may frame. The Docker set-up above has it. For the template host, add it to `appsettings.Development.json` and restart the host:
+
+   ```json
+   {
+     "FluentCms": {
+       "Admin": {
+         "PreviewOrigins": ["http://localhost:3000"]
+       }
+     }
+   }
+   ```
+
+2. The preview template of `article`. In the admin, open Settings, Site settings, Preview, put this JSON in Templates and save:
+
+   ```json
+   { "article": "http://localhost:3000/api/preview?token={token}&id={id}&locale={locale}&slug={slug}" }
+   ```
+
+   For a deployed site, use `https://<site>` in place of `http://localhost:3000`.
+
+3. `FLUENTCMS_ADMIN_ORIGIN` in `.env.local`: the admin's origin, exactly `https://host[:port]`, in lowercase, with no default port and no path. When the value is not an origin, the server logs a warning at start, nothing may frame the site and the preview sends no messages.
+
+Then open an article in the admin and press Preview. The pane shows the draft with a banner, and a save refreshes it. The "Published page" switch shows the published page. "Exit preview" in the banner leaves the preview and goes to the published article, or to the list when there is none.
+
+The admin is served over HTTPS only, so the frame is cross-site even on your machine. The preview cookies are `SameSite=None; Secure; Partitioned`. This was tried in Chromium-based browsers, with the site on `http://localhost`. Safari, Firefox and a browser that blocks third-party cookies were not tried, and neither was a deployed cross-site frame over HTTPS. A site on plain HTTP under a host name other than `localhost` cannot be previewed.
+
+Two limits to know about:
+
+- The Draft Mode cookie of Next.js has one value per build and lasts beyond the preview. Someone who once opened a preview link sees no draft after the token expires, but skips the page cache until the next build or until they exit the preview.
+- The exit link and the published view are plain `GET` links, so another site can end a visitor's preview. It can do nothing else with them.
+
+## Webhook
+
+A webhook tells the site that content changed. Its target is `/api/revalidate`.
+
+Which events to subscribe to depends on the host's output cache (`FluentCms:Delivery:Cache:OutputCache`):
+
+- **On, the default:** subscribe to `cache.invalidated` only. The host sends it after it has cleared its own cache. A content event can arrive before that, and the site then caches the old page for hours ([fluentcms/FluentCMS#4104](https://github.com/fluentcms/FluentCMS/issues/4104)).
+- **Off:** no `cache.invalidated` is sent, so subscribe to the content events, such as `content.published`, `content.unpublished`, `content.trashed`, `content.restored` and `content.purged`.
+
+`cache.invalidated` does not cover a change of the site's settings or locales. Such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`).
+
+### A local target
+
+The template host runs in Development, where an `http` target is allowed. A loopback or private address is refused in every environment unless `FluentCms:Webhooks:AllowPrivateNetworks` is on. Add it to `appsettings.Development.json`, beside the setting above, and restart the host:
+
+```json
+{
+  "FluentCms": {
+    "Webhooks": { "AllowPrivateNetworks": true }
+  }
+}
+```
+
+Leave it off on a host where not every receiver is internal.
+
+The Docker image runs in Production, where the target must use `https`, so a site on `http://localhost:3000` cannot receive deliveries from it. Inside the container, `localhost` is the container itself. The name of your machine there is `host.docker.internal` (Docker Desktop on Windows and macOS; on Linux add `extra_hosts: ["host.docker.internal:host-gateway"]` to the service), but `http` to that name is refused too. Deploy the site with an `https` address, or give your local site a public `https` address with a tunnel, and use that address as the target. `AllowPrivateNetworks` is not needed for a public address.
+
+### Add it
+
+1. In the admin, open Settings, Webhooks, and choose "New webhook".
+2. Give it a name. As the address, enter `http://localhost:3000/api/revalidate` for the template host, or `https://<site>/api/revalidate`. The field's hint says `https`; a host in Development accepts `http`.
+3. Under Events, select "Cache invalidated" (`cache.invalidated`), then "Create the webhook".
+4. The host shows the signing secret once. Press "Show value" or "Copy", put it in `.env.local` as `FLUENTCMS_WEBHOOK_SECRET`, and restart the site.
+5. Press "Send a ping", then "Refresh". The list of deliveries should say "Delivered 200".
+
+Now change an article and publish it: the site shows the change on the next request, without a rebuild.
+
+| Answer in the delivery log | Meaning |
 | --- | --- |
-| `FLUENTCMS_URL` | origin of the FluentCMS host |
-| `FLUENTCMS_KEY` | key of the class `delivery` |
-| `FLUENTCMS_WEBHOOK_SECRET` | signing secret of the webhook |
-| `FLUENTCMS_ADMIN_ORIGIN` | origin of the admin, for `frame-ancestors` and `postMessage` |
+| 200 | handled, or an event the site ignores |
+| 400 | a signed body the site cannot use |
+| 401 | missing, wrong or stale signature: check the secret, and the clocks of both machines |
+| 413 | body over 1 MiB |
+| 500 | `FLUENTCMS_WEBHOOK_SECRET` is not set on the site |
 
-## Types
+The route checks the signature before it reads the body as JSON, and refuses a signature older or newer than five minutes. Revalidating twice does no harm, so the route is idempotent and keeps no store of `X-FluentCMS-Delivery` ids, which would not survive serverless hosting.
 
-`cms/fluentcms.ts` is generated from the Blog sample; do not edit it. Generate your own host's types with the .NET 10 SDK, from the host project (or set `FLUENTCMS_HOST_DIR`):
+## Your own content types
+
+`cms/fluentcms.ts` is generated from the Blog sample. Do not edit it; generate your host's types with the `fluentcms` tool, which needs the .NET 10 SDK.
+
+From a template host project:
 
 ```bash
-npm run cms:generate -- --host ../MyCms
+npm run cms:generate -- --host ../BlogHost
 ```
 
-Or from a running host, with a management key in `FLUENTCMS_TOKEN` (the URL may also come from `FLUENTCMS_URL`):
+`FLUENTCMS_HOST_DIR` in the shell works in place of `--host`.
+
+From a running host, which is the way with the Docker image, with a key of the class `management`:
 
 ```bash
-npm run cms:generate -- --url http://localhost:5080
+docker compose run --rm -T cms fluentcms apikey create --name types --class management --role "Super Admin"
 ```
 
-Add `--check` to fail when the file is stale.
+```powershell
+$env:FLUENTCMS_TOKEN = "<management key>"
+npm run cms:generate -- --url http://localhost:8080
+```
+
+```bash
+export FLUENTCMS_TOKEN=<management key>
+npm run cms:generate -- --url http://localhost:8080
+```
+
+The script reads the shell's environment, not `.env.local`. `npm run cms:generate -- --url http://localhost:8080 --check` changes nothing and fails when the file is stale.
+
+To show a type of your own:
+
+1. Add the site's locales to `lib/locales.ts`. A delivery key cannot read them from the host.
+2. Add the pages under `app/[locale]/`.
+3. Add its reads beside `lib/articles.ts`, as `use cache` functions, and tag them with `typeTag` and `entryTag` of `lib/tags.ts`. The webhook can only reach a tagged read. Tag every type a read populates.
+4. Give the key's role `content.<type>.read`.
+
+## Deploy
+
+The site runs on any host that runs Node 24:
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Set the four variables in the server's environment. The build needs no FluentCMS host.
+
+- For webhooks, the host must reach the site over `https`.
+- For preview, the admin must be able to frame the site: set the preview template, the preview origin and `FLUENTCMS_ADMIN_ORIGIN` to the deployed addresses.
+- The visitor's browser loads images from `FLUENTCMS_URL`, so that address must be public.
+- The cache of `next start` belongs to one instance. A webhook delivery reaches one instance, so the others keep their old pages. Next.js 16.5.1 says that several instances need a cache that all of them share, with tag invalidation coordinated between them, and that in a serverless environment cached entries typically do not persist across requests. See `node_modules/next/dist/docs/app/guides/self-hosting.md` and the [`cacheHandlers` reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers). This starter configures none.
+
+## Versions and updates
+
+`@fluentcms/client` and every other direct dependency are pinned to an exact version, and `package-lock.json` is committed. Dependabot opens a pull request for updates each week. CI runs lint, type-check and build.
+
+`npm ci` warns that `eslint-plugin-import`, `eslint-plugin-jsx-a11y` and `eslint-plugin-react`, which `eslint-config-next` 16.5.1 brings in, declare ESLint up to 9. ESLint 10 is installed, and install and lint pass.
+
+## Troubleshooting
+
+**Port 3000 is taken.** `npm run dev` moves to another port and says so; `npm start` stops with `EADDRINUSE`. Choose a port with `npm run dev -- -p 3100` or `npm start -- -p 3100`, and use it in the preview origin, the preview template and the webhook's address.
+
+**Creating the webhook fails with `FCMS1562`.** The address is loopback or private and `AllowPrivateNetworks` is off, or the host was not restarted after you set it.
+
+**Creating the webhook fails with `FCMS1561`.** The host is not in Development, so the address must use `https`.
+
+## License
+
+[MIT](LICENSE)
