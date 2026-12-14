@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
+import { draftMode } from "next/headers";
 import { notFound } from "next/navigation";
 import { ArticleView } from "@/components/article-view";
 import { LocaleSwitch } from "@/components/locale-switch";
+import { exitHref, PreviewBanner } from "@/components/preview-banner";
+import { PreviewBridge } from "@/components/preview-bridge";
+import { adminOrigin } from "@/lib/admin-origin";
 import { getArticle } from "@/lib/articles";
-import { buildPlaceholder, isLocale } from "@/lib/locales";
+import { buildPlaceholder, isLocale, type Locale } from "@/lib/locales";
 import { slugFromParam } from "@/lib/paths";
+import { loadDraft } from "@/lib/preview";
 
 export const ensureStatic = "navigation";
 export const instant = false;
@@ -15,9 +20,18 @@ export function generateStaticParams() {
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
+// Draft Mode is off while the route is prerendered, so the static result never reaches the draft branch below; a request
+// in Draft Mode skips that result and renders here, reading cookies and the draft uncached.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, slug } = await params;
-  const found = isLocale(locale) ? await getArticle(locale, slugFromParam(slug)) : null;
+  if (!isLocale(locale)) {
+    return {};
+  }
+  // No second read of the draft for its title: generateMetadata and the page do not share a React cache.
+  if ((await draftMode()).isEnabled) {
+    return { title: "Draft preview", robots: { index: false, follow: false } };
+  }
+  const found = await getArticle(locale, slugFromParam(slug));
   if (!found) {
     return {};
   }
@@ -30,6 +44,9 @@ export default async function ArticlePage({ params }: Props) {
   if (!isLocale(locale)) {
     notFound();
   }
+  if ((await draftMode()).isEnabled) {
+    return <DraftArticle locale={locale} slug={slugFromParam(slug)} />;
+  }
   const found = await getArticle(locale, slugFromParam(slug));
   if (!found) {
     notFound();
@@ -38,6 +55,33 @@ export default async function ArticlePage({ params }: Props) {
     <>
       <LocaleSwitch current={locale} slugs={found.alternates} />
       <ArticleView article={found.article} images={found.images} locale={locale} />
+    </>
+  );
+}
+
+async function DraftArticle({ locale, slug }: { locale: Locale; slug: string }) {
+  const draft = await loadDraft(locale, slug);
+  if (draft.state === "expired") {
+    return (
+      <PreviewBanner href={exitHref(locale, slug)}>
+        This preview has expired. Open it again from the admin, or exit to the published site.
+      </PreviewBanner>
+    );
+  }
+  if (draft.state === "elsewhere") {
+    return (
+      <PreviewBanner href={exitHref(locale, slug)}>
+        This page is not the article being previewed. <a href={draft.path} className="underline">Open the draft</a>.
+      </PreviewBanner>
+    );
+  }
+  const origin = adminOrigin();
+  const { article, images, session, address } = draft;
+  return (
+    <>
+      <PreviewBanner href={exitHref(locale, address)} />
+      {origin && <PreviewBridge adminOrigin={origin} entry={{ type: "article", id: session.id, locale }} />}
+      <ArticleView article={article} images={images} locale={locale} />
     </>
   );
 }
