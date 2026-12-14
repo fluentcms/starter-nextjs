@@ -1,0 +1,119 @@
+import { revalidateTag } from "next/cache";
+import type { NextRequest } from "next/server";
+import { entryTag, typeTag } from "@/lib/tags";
+import { verifySignature } from "@/lib/webhook";
+
+const maxBodyBytes = 1024 * 1024;
+const maxCacheTypes = 100;
+const typePattern = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
+const idPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+// The host's type tag is `type:<site id or "global">:<type>`; its `entry:<id>` and `site:<id>` tags name no type.
+const hostTypeTag = /^type:[^:]{1,64}:([^:]+)$/;
+
+class TooLarge extends Error {}
+
+function answer(status: number, body: Record<string, unknown>) {
+  return Response.json(body, { status });
+}
+
+async function readBody(request: NextRequest): Promise<Uint8Array> {
+  if (Number(request.headers.get("content-length") ?? 0) > maxBodyBytes) {
+    throw new TooLarge();
+  }
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const reader = request.body?.getReader();
+  for (let read = await reader?.read(); read && !read.done; read = await reader?.read()) {
+    length += read.value.byteLength;
+    if (length > maxBodyBytes) {
+      await reader?.cancel();
+      throw new TooLarge();
+    }
+    chunks.push(read.value);
+  }
+  return Buffer.concat(chunks, length);
+}
+
+function parse(body: Uint8Array): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function expire(tags: string[]) {
+  for (const tag of tags) {
+    revalidateTag(tag, { expire: 0 });
+  }
+  return answer(200, { revalidated: tags });
+}
+
+export async function POST(request: NextRequest) {
+  const delivery = request.headers.get("x-fluentcms-delivery")?.slice(0, 64) ?? "none";
+  const secret = process.env.FLUENTCMS_WEBHOOK_SECRET;
+  if (!secret) {
+    console.error("Webhook delivery %s refused: FLUENTCMS_WEBHOOK_SECRET is not set.", delivery);
+    return answer(500, { error: "Webhook not configured." });
+  }
+
+  let body: Uint8Array;
+  try {
+    body = await readBody(request);
+  } catch (error) {
+    if (error instanceof TooLarge) {
+      return answer(413, { error: "Body too large." });
+    }
+    throw error;
+  }
+
+  const verification = verifySignature(request.headers.get("x-fluentcms-signature"), body, secret, Math.floor(Date.now() / 1000));
+  if (verification !== "verified") {
+    console.warn("Webhook delivery %s refused: signature %s.", delivery, verification);
+    return answer(401, { error: "Invalid signature." });
+  }
+
+  // The signature covers the body and not the X-FluentCMS-Event header, so the event is read from the body.
+  const payload = parse(body);
+  if (!payload || typeof payload.event !== "string") {
+    return answer(400, { error: "Body is not a webhook payload." });
+  }
+  const event = payload.event;
+  const data = record(payload.data);
+
+  if (event === "ping") {
+    return answer(200, { ok: true });
+  }
+
+  if (event.startsWith("content.")) {
+    const { type, documentId } = data;
+    if (typeof type !== "string" || !typePattern.test(type) || typeof documentId !== "string" || !idPattern.test(documentId)) {
+      return answer(400, { error: "Content event without a valid type and documentId." });
+    }
+    return expire([typeTag(type), entryTag(type, documentId)]);
+  }
+
+  if (event === "cache.invalidated") {
+    if (!Array.isArray(data.tags)) {
+      return answer(400, { error: "cache.invalidated without tags." });
+    }
+    const types = new Set<string>();
+    for (const tag of data.tags) {
+      const type = typeof tag === "string" ? hostTypeTag.exec(tag)?.[1] : undefined;
+      if (type && typePattern.test(type)) {
+        types.add(typeTag(type));
+        if (types.size === maxCacheTypes) {
+          break;
+        }
+      }
+    }
+    return expire([...types]);
+  }
+
+  return answer(200, { ignored: event.slice(0, 64) });
+}
