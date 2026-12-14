@@ -8,9 +8,7 @@ const maxParts = 8;
 const timestampPattern = /^[0-9]{1,12}$/;
 const signaturePattern = /^[0-9a-fA-F]{64}$/;
 
-export type Verification = "verified" | "malformed" | "stale" | "mismatch";
-
-interface Signature {
+export interface Signature {
   timestamp: string;
   signatures: Buffer[];
 }
@@ -45,21 +43,30 @@ export function parseSignature(header: string): Signature | null {
   return timestamp !== undefined && signatures.length > 0 ? { timestamp, signatures } : null;
 }
 
-// The HMAC covers the body's bytes as they arrived, so no decoding can change what is checked.
-export function verifySignature(header: string | null, body: Uint8Array, secret: string, nowSeconds: number): Verification {
-  const parsed = header === null ? null : parseSignature(header);
-  if (!parsed || !secret) {
-    return "malformed";
-  }
-  if (Math.abs(nowSeconds - Number(parsed.timestamp)) > toleranceSeconds) {
-    return "stale";
-  }
+export type HeaderCheck = { signature: Signature } | { refused: "malformed" | "stale" };
 
-  const expected = createHmac("sha256", Buffer.from(secret, "utf8")).update(`${parsed.timestamp}.`).update(body).digest();
+// What the header alone can refuse, so that the body is read only for a well-formed, fresh signature.
+export function checkSignatureHeader(header: string | null, nowSeconds: number): HeaderCheck {
+  const signature = header === null ? null : parseSignature(header);
+  if (!signature) {
+    return { refused: "malformed" };
+  }
+  if (Math.abs(nowSeconds - Number(signature.timestamp)) > toleranceSeconds) {
+    return { refused: "stale" };
+  }
+  return { signature };
+}
+
+// The HMAC covers the body's bytes as they arrived, so no decoding can change what is checked.
+export function matchesSignature(signature: Signature, body: Uint8Array, secret: string): boolean {
+  if (!secret) {
+    return false;
+  }
+  const expected = createHmac("sha256", Buffer.from(secret, "utf8")).update(`${signature.timestamp}.`).update(body).digest();
   let matched = false;
   // Every `v1` is compared, so the time taken does not tell which one matched.
-  for (const signature of parsed.signatures) {
-    matched = (signature.length === expected.length && timingSafeEqual(signature, expected)) || matched;
+  for (const candidate of signature.signatures) {
+    matched = (candidate.length === expected.length && timingSafeEqual(candidate, expected)) || matched;
   }
-  return matched ? "verified" : "mismatch";
+  return matched;
 }

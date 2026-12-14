@@ -1,11 +1,12 @@
 import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
 import { entryTag, typeTag } from "@/lib/tags";
-import { verifySignature } from "@/lib/webhook";
+import { checkSignatureHeader, matchesSignature } from "@/lib/webhook";
 
 const maxBodyBytes = 1024 * 1024;
 const maxCacheTypes = 100;
 const typePattern = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
+const deliveryPattern = /^[A-Za-z0-9-]{1,64}$/;
 const idPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 // The host's type tag is `type:<site id or "global">:<type>`; its `entry:<id>` and `site:<id>` tags name no type.
 const hostTypeTag = /^type:[^:]{1,64}:([^:]+)$/;
@@ -47,6 +48,11 @@ function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
+function refuse(delivery: string, reason: string) {
+  console.warn("Webhook delivery %s refused: signature %s.", delivery, reason);
+  return answer(401, { error: "Invalid signature." });
+}
+
 function expire(tags: string[]) {
   for (const tag of tags) {
     revalidateTag(tag, { expire: 0 });
@@ -55,11 +61,18 @@ function expire(tags: string[]) {
 }
 
 export async function POST(request: NextRequest) {
-  const delivery = request.headers.get("x-fluentcms-delivery")?.slice(0, 64) ?? "none";
+  // Logged only when shaped like the host's ids, so a forged header cannot write into the log.
+  const deliveryHeader = request.headers.get("x-fluentcms-delivery");
+  const delivery = deliveryHeader === null ? "none" : deliveryPattern.test(deliveryHeader) ? deliveryHeader : "invalid";
   const secret = process.env.FLUENTCMS_WEBHOOK_SECRET;
   if (!secret) {
     console.error("Webhook delivery %s refused: FLUENTCMS_WEBHOOK_SECRET is not set.", delivery);
     return answer(500, { error: "Webhook not configured." });
+  }
+
+  const header = checkSignatureHeader(request.headers.get("x-fluentcms-signature"), Math.floor(Date.now() / 1000));
+  if ("refused" in header) {
+    return refuse(delivery, header.refused);
   }
 
   let body: Uint8Array;
@@ -69,13 +82,13 @@ export async function POST(request: NextRequest) {
     if (error instanceof TooLarge) {
       return answer(413, { error: "Body too large." });
     }
-    throw error;
+    // A client that went away mid-body; nobody may be left to read the answer.
+    console.warn("Webhook delivery %s refused: body could not be read.", delivery);
+    return answer(400, { error: "Body could not be read." });
   }
 
-  const verification = verifySignature(request.headers.get("x-fluentcms-signature"), body, secret, Math.floor(Date.now() / 1000));
-  if (verification !== "verified") {
-    console.warn("Webhook delivery %s refused: signature %s.", delivery, verification);
-    return answer(401, { error: "Invalid signature." });
+  if (!matchesSignature(header.signature, body, secret)) {
+    return refuse(delivery, "mismatch");
   }
 
   // The signature covers the body and not the X-FluentCMS-Event header, so the event is read from the body.
