@@ -1,7 +1,7 @@
 import { FluentCmsProblem } from "@fluentcms/client";
 import type { NextRequest } from "next/server";
 import { isLocale } from "@/lib/locales";
-import { articlePath, articlesPath } from "@/lib/paths";
+import { articlePath, articlesPath, draftPath } from "@/lib/paths";
 import { addressOf, endPreview, isSlug, parseSession, proveSession, startPreview } from "@/lib/preview";
 
 function refuse(message: string, status: number) {
@@ -56,5 +56,5 @@ export async function GET(request: NextRequest) {
 
   await startPreview(session);
   // The address comes from the draft the token has just read, not from the `slug` parameter.
-  return goTo(articlePath(session.locale, addressOf(article, session.id)));
+  return goTo(draftPath(session.locale, addressOf(article, session.id)));
 }
