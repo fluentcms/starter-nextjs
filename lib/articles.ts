@@ -34,13 +34,22 @@ export async function listArticles(locale: Locale, page: number) {
   cacheLife("hours");
   cacheTag(allTag, typeTag("article"), typeTag("author"));
 
-  const result = await getCms().article.list({
-    locale,
-    page,
-    pageSize: articlesPerPage,
-    sort: ArticleFields.publishedOn.descending(),
-    populate: ["author", "hero"],
-  });
+  let result;
+  try {
+    result = await getCms().article.list({
+      locale,
+      page,
+      pageSize: articlesPerPage,
+      sort: ArticleFields.publishedOn.descending(),
+      populate: ["author", "hero"],
+    });
+  } catch (error) {
+    // FCMS2207 on `page`: the page is deeper than the host reads, so it counts as one past the last.
+    if (error instanceof FluentCmsProblem && error.code === "FCMS2207" && error.errors.some((e) => e.path === "page")) {
+      return { articles: [], hasNext: false };
+    }
+    throw error;
+  }
   result.items.forEach(tagEntries);
   return { articles: result.items, hasNext: Boolean(result.nextCursor) };
 }
