@@ -5,7 +5,7 @@ import { CmsImage } from "./cms-image";
 
 type Images = Record<string, Image>;
 
-// http, https, mailto and site-relative only. Browsers drop control characters and read "\" as "/", so both are refused.
+// http, https, mailto, tel and site-relative only. Browsers drop control characters and read "\" as "/", so both are refused.
 function safeHref(value: unknown): string | null {
   if (typeof value !== "string" || /[\u0000-\u001f\u007f\\]/.test(value)) {
     return null;
@@ -14,7 +14,7 @@ function safeHref(value: unknown): string | null {
   if (href.startsWith("/")) {
     return href.startsWith("//") ? null : href;
   }
-  return /^(https?|mailto):/i.test(href) ? href : null;
+  return /^(https?|mailto|tel):/i.test(href) ? href : null;
 }
 
 function text(value: unknown): string | undefined {
