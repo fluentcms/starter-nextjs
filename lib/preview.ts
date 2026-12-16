@@ -5,7 +5,7 @@ import type { Article } from "@/cms/fluentcms";
 import { getPreviewCms } from "./cms";
 import { isLocale, locales, type Locale } from "./locales";
 import { readBodyImages, type Image } from "./media";
-import { articlePath } from "./paths";
+import { draftPath } from "./paths";
 
 export interface PreviewSession {
   token: string;
@@ -166,7 +166,7 @@ export async function loadDraft(locale: Locale, slug: string): Promise<DraftStat
 
   const address = addressOf(article, session.id);
   if (session.locale !== locale || address !== slug) {
-    return { state: "elsewhere", path: articlePath(session.locale, address) };
+    return { state: "elsewhere", path: draftPath(session.locale, address) };
   }
   // A token reads no media asset, so the assets of the body are read apart, with the key: only the public ones show.
   const images = await readBodyImages(article.body, locale);

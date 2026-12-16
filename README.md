@@ -183,12 +183,35 @@ A draft shows on the site inside the admin's preview pane. The host needs two se
 
 Then open an article in the admin and press Preview. The pane shows the draft with a banner, and a save refreshes it. The "Published page" switch shows the published page. "Exit preview" in the banner leaves the preview and goes to the published article, or to the list when there is none.
 
-The admin is served over HTTPS only, so the frame is cross-site even on your machine. The preview cookies are `SameSite=None; Secure; Partitioned`. This was tried in Chromium-based browsers, with the site on `http://localhost`. Safari, Firefox and a browser that blocks third-party cookies were not tried, and neither was a deployed cross-site frame over HTTPS. A site on plain HTTP under a host name other than `localhost` cannot be previewed.
+The admin is served over HTTPS only, so the frame is cross-site even on your machine. The preview cookies are `SameSite=None; Secure; Partitioned`. A site on plain HTTP under a host name other than `localhost` cannot be previewed.
 
 Two limits to know about:
 
 - The Draft Mode cookie of Next.js has one value per build and lasts beyond the preview. Someone who once opened a preview link sees no draft after the token expires, but skips the page cache until the next build or until they exit the preview.
 - The exit link and the published view are plain `GET` links, so another site can end a visitor's preview. It can do nothing else with them.
+
+### Browsers
+
+The steps above were run on Windows 11 on Arm, with the Docker image and a production build of the site in two places:
+
+- `http://localhost:5000`, on the machine of the host.
+- A public `https` address, on another site than the admin: the same build behind a Cloudflare quick tunnel. The admin stayed on `https://localhost:8443`.
+
+| Browser | `http://localhost:5000` | Public `https` |
+| --- | --- | --- |
+| Chrome 159 | works | works |
+| Chrome 159, third-party cookies blocked | works | works |
+| Firefox 157, Enhanced Tracking Protection on Standard | works | works |
+| Firefox 157, Enhanced Tracking Protection on Strict | works | works |
+| Firefox 157, blocking "All cross-site cookies" (Custom) | works | does not work |
+| WebKit 27.2 | does not work | does not work |
+
+Firefox and WebKit were Playwright's builds, with Firefox's settings set as preferences. Playwright's WebKit for Windows is not Safari. Safari and a site deployed on a server were not tried.
+
+What to do:
+
+- **Firefox, blocking all cross-site cookies.** It refuses the preview cookies, also as partitioned ones, and the pane shows the published page without the banner. Set Enhanced Tracking Protection to Standard or Strict, or preview in another browser. On `http://localhost` Firefox does not count the frame as cross-site.
+- **WebKit.** It blocks a plain-HTTP frame in the admin as mixed content, so the pane stays empty: serve the site over HTTPS. On the public `https` address it refused the preview cookies, so the pane showed the published page without the banner. This build takes them only while the browser already has a cookie of the site. The starter sets none besides the preview cookies, which "Published page" and "Exit preview" delete, so preview in another browser.
 
 ## Webhook
 
@@ -230,7 +253,7 @@ For local use only, change the `cms` service in `compose.yaml` like this, and ru
 
 Add these beside the other `environment` values; `extra_hosts` goes at the level of `image`. Run the site on your machine with `npm run build` and `npm start -- -p 3100`, and use `http://host.docker.internal:3100/api/revalidate` as the target. Port 3100 here is only an example; use the port the site listens on. On Linux with Docker Engine the name does not resolve without the `extra_hosts` line.
 
-Do not keep these lines on a deployed host. It stays in Production, with `AllowPrivateNetworks` off and a public `https` target, such as `https://<site>/api/revalidate`. The host reports `AllowPrivateNetworks` outside Development as an insecure default. A local site can also get a public `https` address with a tunnel, which needs none of these lines.
+Do not keep these lines on a deployed host. It stays in Production, with `AllowPrivateNetworks` off and a public `https` target, such as `https://<site>/api/revalidate`. The host reports `AllowPrivateNetworks` outside Development as an insecure default. A local site can also get a public `https` address with a tunnel, which needs none of these lines. This was tried with the image above, unchanged apart from the preview origins, and `npm start` behind a Cloudflare quick tunnel.
 
 ### Add it
 
@@ -301,6 +324,7 @@ npm start
 
 Set the four variables in the server's environment. The build needs no FluentCMS host.
 
+- `npm start` speaks plain HTTP: put it behind a proxy that ends TLS. Webhooks and preview were tried behind a Cloudflare quick tunnel, which is such a proxy, on the machine of the host. A deployment on a server was not tried.
 - For webhooks, the host must reach the site over `https`.
 - For preview, the admin must be able to frame the site: set the preview template, the preview origin and `FLUENTCMS_ADMIN_ORIGIN` to the deployed addresses.
 - The visitor's browser loads images from `FLUENTCMS_URL`, so that address must be public.
@@ -315,6 +339,8 @@ Set the four variables in the server's environment. The build needs no FluentCMS
 ## Troubleshooting
 
 **Port 3000 is taken.** `npm run dev` moves to another port and says so; `npm start` stops with `EADDRINUSE`. Choose a port with `npm run dev -- -p 3100` or `npm start -- -p 3100`, and use it in the preview origin, the preview template and the webhook's address.
+
+**The preview pane stays empty, or shows the published page instead of the draft.** It depends on the browser and on where the site is; see [Browsers](#browsers).
 
 **Creating the webhook fails with `FCMS1562`.** The address is loopback or private and `AllowPrivateNetworks` is off, or the host was not restarted after you set it.
 
