@@ -1,6 +1,6 @@
 import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
-import { entryTag, typeTag } from "@/lib/tags";
+import { allTag, entryTag, typeTag } from "@/lib/tags";
 import { checkSignatureHeader, matchesSignature } from "@/lib/webhook";
 
 const maxBodyBytes = 1024 * 1024;
@@ -112,16 +112,23 @@ export async function POST(request: NextRequest) {
   }
 
   if (event === "cache.invalidated") {
-    if (!Array.isArray(data.tags)) {
-      return answer(400, { error: "cache.invalidated without tags." });
+    const tags = Array.isArray(data.tags) ? data.tags : null;
+    const named = Array.isArray(data.types) ? data.types : null;
+    if (!tags && !named) {
+      return answer(400, { error: "cache.invalidated without tags or types." });
     }
+    // Since 1.1.0 data.types names every type for a `site:` tag, which names none; a 1.0.0 host sends tags only.
+    const candidates = [
+      ...(tags ?? []).map((tag) => (typeof tag === "string" ? hostTypeTag.exec(tag)?.[1] : undefined)),
+      ...(named ?? []),
+    ];
     const types = new Set<string>();
-    for (const tag of data.tags) {
-      const type = typeof tag === "string" ? hostTypeTag.exec(tag)?.[1] : undefined;
-      if (type && typePattern.test(type)) {
+    for (const type of candidates) {
+      if (typeof type === "string" && typePattern.test(type)) {
         types.add(typeTag(type));
-        if (types.size === maxCacheTypes) {
-          break;
+        if (types.size > maxCacheTypes) {
+          // Past the limit the one tag of every cached read revalidates them all, so that no type is left stale.
+          return expire([allTag]);
         }
       }
     }
