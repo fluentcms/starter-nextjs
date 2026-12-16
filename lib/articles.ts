@@ -5,7 +5,7 @@ import { ArticleFields, type Article, type Author, type Tag } from "@/cms/fluent
 import { getCms } from "./cms";
 import { locales, type Locale } from "./locales";
 import { readBodyImages } from "./media";
-import { entryTag, typeTag } from "./tags";
+import { allTag, entryTag, typeTag } from "./tags";
 
 export const articlesPerPage = 10;
 
@@ -32,7 +32,7 @@ function tagEntries(article: Article) {
 export async function listArticles(locale: Locale, page: number) {
   "use cache";
   cacheLife("hours");
-  cacheTag(typeTag("article"), typeTag("author"));
+  cacheTag(allTag, typeTag("article"), typeTag("author"));
 
   const result = await getCms().article.list({
     locale,
@@ -49,7 +49,7 @@ export async function getArticle(locale: Locale, slug: string) {
   "use cache";
   cacheLife("hours");
   // Tagged before the read, so that a later publish also undoes a cached "not found".
-  cacheTag(typeTag("article"), typeTag("author"), typeTag("tag"));
+  cacheTag(allTag, typeTag("article"), typeTag("author"), typeTag("tag"));
 
   // The client refuses these two as path segments.
   if (slug === "." || slug === "..") {

@@ -23,7 +23,7 @@ Take one of the two paths. Keep the host in a folder of its own, outside the sit
 ### From the template
 
 ```bash
-dotnet new install FluentCMS.Templates@1.0.0
+dotnet new install FluentCMS.Templates@1.1.0
 dotnet new fluentcms -n BlogHost --sample blog
 cd BlogHost
 dotnet dev-certs https --trust
@@ -65,13 +65,12 @@ Add a `compose.yaml` beside it:
 ```yaml
 services:
   cms:
-    image: ghcr.io/fluentcms/fluentcms:1.0.0
+    image: ghcr.io/fluentcms/fluentcms:1.1.0
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8443:8443"
     environment:
       FLUENTCMS_SAMPLE: blog
-      FluentCms__Media__Local__Root: /data/media
       FluentCms__PublicOrigin: https://localhost:8443
       FluentCms__Security__AllowGeneratedSigningKey: "true"
       FluentCms__Security__AllowUnencryptedKeyRing: "true"
@@ -104,8 +103,6 @@ Run the second command once `docker compose ps` shows the host as healthy. It ma
 | The `fluentcms` tool | `dotnet fluentcms …` in the project | `docker compose run --rm cms fluentcms …` |
 | Type generation | from the project (`--host`) | from the running host (`--url`) |
 | Webhook to a site on your machine | works | [only with local-only settings](#a-local-target) |
-
-`FluentCms__Media__Local__Root` puts uploaded files on the `/data` volume, beside the database. Without it they stay in the container and are lost when it is recreated, as after a change to `compose.yaml`.
 
 A setting of the host is an environment variable here, with `__` between the parts of its name: `FluentCms:Admin:PreviewOrigins:0` is `FluentCms__Admin__PreviewOrigins__0`. The template host takes the same settings from `appsettings.Development.json`. After a change to `compose.yaml`, run `docker compose up -d` again.
 
@@ -199,10 +196,10 @@ A webhook tells the site that content changed. Its target is `/api/revalidate`.
 
 Which events to subscribe to depends on the host's output cache (`FluentCms:Delivery:Cache:OutputCache`):
 
-- **On, the default:** subscribe to `cache.invalidated` only. The host sends it after it has cleared its own cache. A content event can arrive before that, and the site then caches the old page for hours ([fluentcms/FluentCMS#4104](https://github.com/fluentcms/FluentCMS/issues/4104)).
+- **On, the default:** subscribe to `cache.invalidated` only. The host sends it after it has cleared its own cache. In FluentCMS 1.0.0 a content event can arrive before that, and the site then caches the old page for hours ([fluentcms/FluentCMS#4104](https://github.com/fluentcms/FluentCMS/issues/4104)). From 1.1.0 the host sends `content.published`, `content.unpublished`, `content.trashed` and `content.restored` only after it has cleared its cache for that change; `content.purged` does not wait. On a host with several instances and the in-memory output cache, only one instance's copies are cleared, and the others serve theirs for up to `FluentCms:Delivery:Cache:OutputCacheDuration`, one minute by default.
 - **Off:** no `cache.invalidated` is sent, so subscribe to the content events, such as `content.published`, `content.unpublished`, `content.trashed`, `content.restored` and `content.purged`.
 
-`cache.invalidated` does not cover a change of the site's settings or locales. Such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`).
+The site revalidates the reads of each type that a `cache.invalidated` delivery names, in `data.types` or in a type tag of `data.tags`. Past 100 types it revalidates every read, through the tag `*`. From FluentCMS 1.1.0, `data.types` names every content type for a change of the whole site, such as its name, and the types of the entries that named a deleted asset, so such a change shows on the next request. A 1.0.0 host does not send `data.types`, and there such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`). A change in a settings area of the site sends no delivery; the starter's pages read none.
 
 ### A local target
 
@@ -289,7 +286,7 @@ To show a type of your own:
 
 1. Add the site's locales to `lib/locales.ts`. A delivery key cannot read them from the host.
 2. Add the pages under `app/[locale]/`.
-3. Add its reads beside `lib/articles.ts`, as `use cache` functions, and tag them with `typeTag` and `entryTag` of `lib/tags.ts`. The webhook can only reach a tagged read. Tag every type a read populates.
+3. Add its reads beside `lib/articles.ts`, as `use cache` functions, and tag them with `allTag`, `typeTag` and `entryTag` of `lib/tags.ts`. The webhook can only reach a tagged read. Tag every type a read populates.
 4. Give the key's role `content.<type>.read`.
 
 ## Deploy
