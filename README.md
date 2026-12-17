@@ -206,12 +206,24 @@ The steps above were run on Windows 11 on Arm, with the Docker image and a produ
 | Firefox 157, blocking "All cross-site cookies" (Custom) | works | does not work |
 | WebKit 27.2 | does not work | does not work |
 
-Firefox and WebKit were Playwright's builds, with Firefox's settings set as preferences. Playwright's WebKit for Windows is not Safari. Safari and a site deployed on a server were not tried.
+Firefox and WebKit were Playwright's builds, with Firefox's settings set as preferences. Playwright's WebKit for Windows is not Safari. A site deployed on a server was not tried.
+
+Safari was checked apart, on a macOS runner of GitHub (macOS 26.7 on arm64), with Safari 27.2 driven by `safaridriver`. It ran a template host, the admin on `https://localhost:5443`, and `npm start` in two places:
+
+- `http://localhost:3000`, as set up above.
+- `https://site.example.test:3443`, on another site than the admin: a name in `/etc/hosts`, with a certificate the machine trusted, behind a local proxy that ends TLS.
+
+| Browser | `http://localhost:3000` | `https` on another site |
+| --- | --- | --- |
+| Safari 27.2, automated | does not work | works |
+
+A Safari window under WebDriver starts with no cookies or other website data and does not use the settings of the person's Safari. The state of "Prevent cross-site tracking" could not be read there; what Safari did matches it on, which is its default.
 
 What to do:
 
 - **Firefox, blocking all cross-site cookies.** It refuses the preview cookies, also as partitioned ones, and the pane shows the published page without the banner. Set Enhanced Tracking Protection to Standard or Strict, or preview in another browser. On `http://localhost` Firefox does not count the frame as cross-site.
 - **WebKit.** It blocks a plain-HTTP frame in the admin as mixed content, so the pane stays empty: serve the site over HTTPS. On the public `https` address it refused the preview cookies, so the pane showed the published page without the banner. This build takes them only while the browser already has a cookie of the site. The starter sets none besides the preview cookies, which "Published page" and "Exit preview" delete, so preview in another browser.
+- **Safari.** It also blocks the plain-HTTP frame, so the pane stays empty and the admin says that the page does not answer the preview: serve the site over HTTPS, or preview a site on `http://localhost` in Chrome or Firefox. Over HTTPS on another site, it took the preview cookies because they are partitioned, with no earlier cookie of the site, and every step worked, also a new Preview after "Exit preview". It refuses a cookie in that frame that is not partitioned.
 
 ## Webhook
 
