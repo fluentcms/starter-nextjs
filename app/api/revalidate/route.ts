@@ -1,20 +1,10 @@
 import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
-import { allTag, entryTag, typeTag } from "@/lib/tags";
+import { effectOf } from "@/lib/deliveries";
 import { checkSignatureHeader, matchesSignature } from "@/lib/webhook";
 
 const maxBodyBytes = 1024 * 1024;
-const maxCacheTypes = 100;
-const typePattern = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
 const deliveryPattern = /^[A-Za-z0-9-]{1,64}$/;
-const idPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-// The host's type tag is `type:<site id or "global">:<type>`; its `entry:<id>` and `site:<id>` tags name no type.
-const hostTypeTag = /^type:[^:]{1,64}:([^:]+)$/;
-// Its tag of an asset is `media:<id>`, which comes with no type.
-const hostMediaTag = /^(media):/;
-// The events that change what the Delivery API answers. The host's other content and media events are ignored.
-const contentEvents = ["content.published", "content.unpublished", "content.trashed", "content.restored", "content.purged"];
-const mediaEvents = ["media.updated", "media.replaced", "media.deleted"];
 
 class TooLarge extends Error {}
 
@@ -56,13 +46,6 @@ function record(value: unknown): Record<string, unknown> {
 function refuse(delivery: string, reason: string) {
   console.warn("Webhook delivery %s refused: signature %s.", delivery, reason);
   return answer(401, { error: "Invalid signature." });
-}
-
-function expire(tags: string[]) {
-  for (const tag of tags) {
-    revalidateTag(tag, { expire: 0 });
-  }
-  return answer(200, { revalidated: tags });
 }
 
 export async function POST(request: NextRequest) {
@@ -108,41 +91,15 @@ export async function POST(request: NextRequest) {
     return answer(200, { ok: true });
   }
 
-  if (contentEvents.includes(event)) {
-    const { type, documentId } = data;
-    if (typeof type !== "string" || !typePattern.test(type) || typeof documentId !== "string" || !idPattern.test(documentId)) {
-      return answer(400, { error: "Content event without a valid type and documentId." });
-    }
-    return expire([typeTag(type), entryTag(type, documentId)]);
+  const effect = effectOf(event, data);
+  if ("malformed" in effect) {
+    return answer(400, { error: effect.malformed });
   }
-
-  if (mediaEvents.includes(event)) {
-    return expire([typeTag("media")]);
+  if ("ignored" in effect) {
+    return answer(200, { ignored: event.slice(0, 64) });
   }
-
-  if (event === "cache.invalidated") {
-    const tags = Array.isArray(data.tags) ? data.tags : null;
-    const named = Array.isArray(data.types) ? data.types : null;
-    if (!tags && !named) {
-      return answer(400, { error: "cache.invalidated without tags or types." });
-    }
-    // Since 1.1.0 data.types names every type for a `site:` tag, which names none; a 1.0.0 host sends tags only.
-    const candidates = [
-      ...(tags ?? []).map((tag) => (typeof tag === "string" ? (hostTypeTag.exec(tag) ?? hostMediaTag.exec(tag))?.[1] : undefined)),
-      ...(named ?? []),
-    ];
-    const types = new Set<string>();
-    for (const type of candidates) {
-      if (typeof type === "string" && typePattern.test(type)) {
-        types.add(typeTag(type));
-        if (types.size > maxCacheTypes) {
-          // Past the limit the one tag of every cached read revalidates them all, so that no type is left stale.
-          return expire([allTag]);
-        }
-      }
-    }
-    return expire([...types]);
+  for (const tag of effect.revalidate) {
+    revalidateTag(tag, { expire: 0 });
   }
-
-  return answer(200, { ignored: event.slice(0, 64) });
+  return answer(200, { revalidated: effect.revalidate });
 }

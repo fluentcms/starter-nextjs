@@ -57,7 +57,7 @@ const tokenCodes = ["FCMS3028", "FCMS3029", "FCMS3030"];
 
 // The host answers 401 for a token that is invalid or expired, 403 for one without the read, and 404 with a code for an entry
 // that is gone. A 400 without a token code is the site's own query, and a 404 without a code is a wrong FLUENTCMS_URL.
-function isRefused(error: unknown): boolean {
+export function isRefused(error: unknown): boolean {
   if (!(error instanceof FluentCmsProblem)) {
     return false;
   }

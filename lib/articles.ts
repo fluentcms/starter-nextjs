@@ -5,6 +5,7 @@ import { ArticleFields, type Article, type Author, type Tag } from "@/cms/fluent
 import { getCms } from "./cms";
 import { locales, type Locale } from "./locales";
 import { readBodyImages } from "./media";
+import { contentLocaleOf, type Address, type Addresses } from "./seo";
 import { allTag, entryTag, typeTag } from "./tags";
 
 export const articlesPerPage = 10;
@@ -77,21 +78,23 @@ export async function getArticle(locale: Locale, slug: string) {
   }
   tagEntries(article);
 
-  const [images, alternates] = await Promise.all([readBodyImages(article.body, locale), readAlternates(article.id, locale)]);
-  return { article, images, alternates };
+  const [images, others] = await Promise.all([readBodyImages(article.body, locale), readOtherAddresses(article.id, locale)]);
+  const addresses: Addresses = { ...others, [locale]: { slug, contentLocale: contentLocaleOf(article, locale) } };
+  return { article, images, addresses };
 }
 
-// The slug of the article in each other locale. A slug that fell back to another locale is no translation.
-async function readAlternates(id: string, locale: Locale) {
-  const alternates: Partial<Record<Locale, string>> = {};
+// The address of the article in each other locale. A slug that fell back to another locale is no translation. The body is
+// read for what the host says of its fallback, which it says of the fields it is asked for only.
+async function readOtherAddresses(id: string, locale: Locale) {
+  const addresses: Addresses = {};
   await Promise.all(
     locales
       .filter((other) => other !== locale)
       .map(async (other) => {
         try {
-          const entry = await getCms().article.get(id, { locale: other, fields: ["slug"] });
+          const entry = await getCms().article.get(id, { locale: other, fields: ["slug", "body"] });
           if (entry.slug && !entry.fallbacks?.slug) {
-            alternates[other] = entry.slug;
+            addresses[other] = { slug: entry.slug, contentLocale: contentLocaleOf(entry, other) };
           }
         } catch (error) {
           if (!isNotFound(error)) {
@@ -100,5 +103,37 @@ async function readAlternates(id: string, locale: Locale) {
         }
       }),
   );
-  return alternates;
+  return addresses;
+}
+
+export type ListedArticle = Partial<Record<Locale, Address & { updatedAt: string }>>;
+
+// Every published article with its address in each locale that has one, for the sitemap.
+export async function listAddresses(): Promise<ListedArticle[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(allTag, typeTag("article"));
+
+  const articles = new Map<string, ListedArticle>();
+  for (const locale of locales) {
+    // Only an empty body can have fallen back, so no other is read.
+    const reads = [
+      { filter: ArticleFields.body.isNotNull(), fields: ["slug", "updatedAt"] },
+      { filter: ArticleFields.body.isNull(), fields: ["slug", "updatedAt", "body"] },
+    ];
+    for (const read of reads) {
+      let cursor: string | undefined;
+      do {
+        const result = await getCms().article.list({ ...read, locale, cursor, pageSize: 100 });
+        for (const entry of result.items) {
+          if (entry.slug && !entry.fallbacks?.slug) {
+            const address = { slug: entry.slug, contentLocale: contentLocaleOf(entry, locale), updatedAt: entry.updatedAt };
+            articles.set(entry.id, { ...articles.get(entry.id), [locale]: address });
+          }
+        }
+        cursor = result.nextCursor ?? undefined;
+      } while (cursor);
+    }
+  }
+  return [...articles.values()];
 }

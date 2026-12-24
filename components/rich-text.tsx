@@ -1,20 +1,10 @@
 import type { RichText as RichTextValue, RichTextMark, RichTextNode } from "@fluentcms/client";
 import { Fragment, type ReactNode } from "react";
+import { safeHref } from "@/lib/href";
 import type { Image } from "@/lib/media";
 import { CmsImage } from "./cms-image";
 
 type Images = Record<string, Image>;
-
-// http, https, mailto and tel, or no scheme. Browsers drop some control characters, so any is refused, and read "\" as "/",
-// so two of either at the start name another host.
-function safeHref(value: unknown): string | null {
-  const href = typeof value === "string" ? value.trim() : "";
-  if (!href || /[\u0000-\u001f\u007f]/.test(href) || /^[/\\]{2}/.test(href)) {
-    return null;
-  }
-  const scheme = /^([^/?#:]*):/.exec(href)?.[1];
-  return scheme === undefined || /^(https?|mailto|tel)$/i.test(scheme) ? href : null;
-}
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;

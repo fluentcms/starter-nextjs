@@ -128,7 +128,7 @@ The key is shown once, on a line of its own that starts with `fcms_dk_`. In the 
 cp .env.example .env.local
 ```
 
-Then fill in `.env.local`. All four variables are read on the server only.
+Then fill in `.env.local`. All five variables are read on the server only.
 
 | Variable | Template host | Docker image | Use |
 | --- | --- | --- | --- |
@@ -136,6 +136,7 @@ Then fill in `.env.local`. All four variables are read on the server only.
 | `FLUENTCMS_KEY` | `<key>` | `<key>` | the delivery key |
 | `FLUENTCMS_WEBHOOK_SECRET` | `<secret>` | `<secret>` | the [webhook](#webhook)'s signing secret; empty until you add one |
 | `FLUENTCMS_ADMIN_ORIGIN` | `https://localhost:5443` | `https://localhost:8443` | the admin's origin, for [preview](#preview) |
+| `FLUENTCMS_SITE_ORIGIN` | `http://localhost:3000` | `http://localhost:3000` | the site's own public origin, for [search engines](#search-engines-and-shared-links); may stay empty |
 
 The server reads `.env.local` when it starts, so restart it after a change.
 
@@ -146,7 +147,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. It redirects to `/en/articles`, the list of the sample's articles. Open an article, and switch to `fr` with the language links. Images load in the visitor's browser from `FLUENTCMS_URL`; private media is not shown.
+Open `http://localhost:3000`. It redirects to `/en/articles`, the list of the sample's articles. Open an article, and switch to `fr` with the language links. Images load in the visitor's browser from `FLUENTCMS_URL`; private media is not shown. An image has a `srcset` of the widths the host makes of it (`urls.sources`, from FluentCMS 1.2.0); an SVG, and any image of an older host, is the original file.
 
 The webhook section below is easier to check against a production build, which caches pages as a deployed site does:
 
@@ -225,6 +226,23 @@ What to do:
 - **WebKit.** It blocks a plain-HTTP frame in the admin as mixed content, so the pane stays empty: serve the site over HTTPS. On the public `https` address it refused the preview cookies, so the pane showed the published page without the banner. This build takes them only while the browser already has a cookie of the site. The starter sets none besides the preview cookies, which "Published page" and "Exit preview" delete, so preview in another browser.
 - **Safari.** It also blocks the plain-HTTP frame, so the pane stays empty and the admin says that the page does not answer the preview: serve the site over HTTPS, or preview a site on `http://localhost` in Chrome or Firefox. Over HTTPS on another site, it took the preview cookies because they are partitioned, with no earlier cookie of the site, and every step worked, also a new Preview after "Exit preview". It refuses a cookie in that frame that is not partitioned.
 
+## Search engines and shared links
+
+`FLUENTCMS_SITE_ORIGIN` is the address visitors use, exactly `https://host[:port]`, in lowercase, with no default port and no path. The site never takes it from the `Host` header of a request: pages are cached, so a forged header would be stored with them.
+
+| | With the setting | Without it, or with a malformed value |
+| --- | --- | --- |
+| Canonical URL, `hreflang` links, `og:url` | on the list and on every article | left out |
+| `/sitemap.xml` | the lists and every published article, in each locale that has it | 404 |
+| `/robots.txt` | keeps crawlers out of `/api/` and names the sitemap | keeps crawlers out of `/api/` |
+| Other Open Graph tags (title, description, image) | yes | yes |
+
+The server logs a warning at start when the value is malformed. A page stored before the setting changed keeps its old tags until it is revalidated or its hour ends; a new `npm run build` starts with no stored pages.
+
+When an article has no body in a locale, the host fills it from the fallback locale, and the page is a copy: a French address with an English text. The site still shows and links it. Its canonical URL is the page of the locale the text is in, and it is left out of the `hreflang` links and of the sitemap.
+
+The sitemap is one file, and the protocol allows 50,000 URLs in a file. A larger site has to split it.
+
 ## Webhook
 
 A webhook tells the site that content changed. Its target is `/api/revalidate`.
@@ -234,7 +252,7 @@ Which events to subscribe to depends on the host's output cache (`FluentCms:Deli
 - **On, the default:** subscribe to `cache.invalidated` only. The host sends it after it has cleared its own cache. In FluentCMS 1.0.0 a content event can arrive before that, and the site then caches the old page for hours ([fluentcms/FluentCMS#4104](https://github.com/fluentcms/FluentCMS/issues/4104)). From 1.1.0 the host sends `content.published`, `content.unpublished`, `content.trashed` and `content.restored` only after it has cleared its cache for that change; `content.purged` does not wait. On a host with several instances and the in-memory output cache, only one instance's copies are cleared, and the others serve theirs for up to `FluentCms:Delivery:Cache:OutputCacheDuration`, one minute by default.
 - **Off:** no `cache.invalidated` is sent, so subscribe to `content.published`, `content.unpublished`, `content.trashed`, `content.restored`, `content.purged`, `media.updated`, `media.replaced` and `media.deleted`. The site ignores the other content and media events, which change nothing that is published.
 
-The site revalidates the reads of each type that a `cache.invalidated` delivery names, in `data.types` or in a type tag of `data.tags`. Past 100 types it revalidates every read, through the tag `*`. From FluentCMS 1.1.0, `data.types` names every content type for a change of the whole site, such as its name, and the types of the entries that named a deleted asset, so such a change shows on the next request. A change to a media asset comes as the tag `media:<id>`, with no type, and revalidates every read that shows media. A 1.0.0 host does not send `data.types`, and there such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`). A change in a settings area of the site sends no delivery; the starter's pages read none.
+The site revalidates the reads of each type that a `cache.invalidated` delivery names, in `data.types` or in a type tag of `data.tags`. Past 100 types it revalidates every read, through the tag `*`. From FluentCMS 1.1.0, `data.types` names every content type for a change of the whole site, such as its name, and the types of the entries that named a deleted asset, so such a change shows on the next request. A change to a media asset comes as the tag `media:<id>`, with no type, and revalidates every read that shows media. So does the tag `media-presets:<id>`, which the host sends when an image preset or a media setting changes, such as the widths it makes. A 1.0.0 host does not send `data.types`, and there such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`). A change in another settings area of the site sends no delivery; the starter's pages read none.
 
 ### A local target
 
@@ -334,11 +352,12 @@ npm run build
 npm start
 ```
 
-Set the four variables in the server's environment. The build needs no FluentCMS host.
+Set the five variables in the server's environment. The build needs no FluentCMS host.
 
 - `npm start` speaks plain HTTP: put it behind a proxy that ends TLS. Webhooks and preview were tried behind a Cloudflare quick tunnel, which is such a proxy, on the machine of the host. A deployment on a server was not tried.
 - For webhooks, the host must reach the site over `https`.
 - For preview, the admin must be able to frame the site: set the preview template, the preview origin and `FLUENTCMS_ADMIN_ORIGIN` to the deployed addresses.
+- For search engines, set `FLUENTCMS_SITE_ORIGIN` to the public address of the site.
 - The preview starts at `/api/preview?token=…`, so the token reaches the access log of a proxy in front of the site. It reads one draft until it expires. Keep the query of `/api/preview` out of that log, or restrict who reads it.
 - The visitor's browser loads images from `FLUENTCMS_URL`, so that address must be public.
 - The cache of `next start` belongs to one instance. A webhook delivery reaches one instance, so the others keep their old pages. Next.js 16.5.1 says that several instances need a cache that all of them share, with tag invalidation coordinated between them, and that in a serverless environment cached entries typically do not persist across requests. See `node_modules/next/dist/docs/app/guides/self-hosting.md` and the [`cacheHandlers` reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers). This starter configures none.
@@ -347,7 +366,9 @@ Set the four variables in the server's environment. The build needs no FluentCMS
 
 ## Versions and updates
 
-`@fluentcms/client` and every other direct dependency are pinned to an exact version, and `package-lock.json` is committed. Dependabot opens a pull request for updates each week. CI runs lint, type-check and build.
+`@fluentcms/client` and every other direct dependency are pinned to an exact version, and `package-lock.json` is committed. Dependabot opens a pull request for updates each week, with `next` and `eslint-config-next` in one. CI runs lint, type-check, tests and build, on Linux and on Windows.
+
+`npm test` runs the tests of `tests/` with the test runner of Node, which runs TypeScript itself. They cover the functions of `lib/` that need neither Next.js nor a host.
 
 `npm ci` warns that `eslint-plugin-import`, `eslint-plugin-jsx-a11y` and `eslint-plugin-react`, which `eslint-config-next` 16.5.1 brings in, declare ESLint up to 9. ESLint 10 is installed, and install and lint pass.
 

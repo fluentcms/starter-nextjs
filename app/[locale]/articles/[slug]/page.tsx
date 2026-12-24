@@ -8,8 +8,11 @@ import { PreviewBridge } from "@/components/preview-bridge";
 import { adminOrigin } from "@/lib/admin-origin";
 import { getArticle } from "@/lib/articles";
 import { buildPlaceholder, isLocale, type Locale } from "@/lib/locales";
+import { toOpenGraphImage } from "@/lib/media";
 import { slugFromParam } from "@/lib/paths";
 import { loadDraft } from "@/lib/preview";
+import { articleLinks } from "@/lib/seo";
+import { siteOrigin } from "@/lib/site-origin";
 
 export const ensureStatic = "navigation";
 export const instant = false;
@@ -35,8 +38,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!found) {
     return {};
   }
-  const { seo, title } = found.article;
-  return { title: seo?.metaTitle || title, description: seo?.metaDescription || undefined };
+  const { seo, hero, publishedOn } = found.article;
+  const title = seo?.metaTitle || found.article.title || undefined;
+  const description = seo?.metaDescription || undefined;
+  const alternates = articleLinks(siteOrigin(), locale, found.addresses);
+  return {
+    title,
+    description,
+    alternates,
+    openGraph: {
+      type: "article",
+      title,
+      description,
+      url: alternates.canonical,
+      publishedTime: publishedOn ?? undefined,
+      images: toOpenGraphImage(hero),
+    },
+  };
 }
 
 export default async function ArticlePage({ params }: Props) {
@@ -53,7 +71,7 @@ export default async function ArticlePage({ params }: Props) {
   }
   return (
     <>
-      <LocaleSwitch current={locale} slugs={found.alternates} />
+      <LocaleSwitch current={locale} addresses={found.addresses} />
       <ArticleView article={found.article} images={found.images} locale={locale} />
     </>
   );
