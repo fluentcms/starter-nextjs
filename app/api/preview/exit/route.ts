@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 import { getArticle } from "@/lib/articles";
 import { defaultLocale, isLocale } from "@/lib/locales";
-import { articlePath, articlesPath } from "@/lib/paths";
-import { endPreview, isSlug } from "@/lib/preview";
+import { articlePath, articlesPath, isSlug } from "@/lib/paths";
+import { endPreview } from "@/lib/preview";
 
 // GET, since it is a plain link of the banner inside the admin's frame and only ends the visitor's own preview. The banner
 // uses an <a>, never a prefetched <Link>. It goes to the published article when there is one, otherwise to the list.

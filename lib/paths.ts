@@ -13,6 +13,11 @@ export function draftPath(locale: Locale, slug: string): string {
   return `${articlePath(locale, slug)}?preview`;
 }
 
+// The host's rule for a slug: lower case letters and digits, separated by single hyphens.
+export function isSlug(value: unknown): value is string {
+  return typeof value === "string" && /^[\p{Ll}\p{Lm}\p{Lo}\p{Nd}]+(?:-[\p{Ll}\p{Lm}\p{Lo}\p{Nd}]+)*$/u.test(value);
+}
+
 // The `[slug]` param arrives percent-encoded in a page and decoded in generateMetadata; a slug holds no "%".
 export function slugFromParam(param: string): string {
   try {

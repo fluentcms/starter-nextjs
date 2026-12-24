@@ -5,16 +5,15 @@ import { CmsImage } from "./cms-image";
 
 type Images = Record<string, Image>;
 
-// http, https, mailto, tel and site-relative only. Browsers drop control characters and read "\" as "/", so both are refused.
+// http, https, mailto and tel, or no scheme. Browsers drop some control characters, so any is refused, and read "\" as "/",
+// so two of either at the start name another host.
 function safeHref(value: unknown): string | null {
-  if (typeof value !== "string" || /[\u0000-\u001f\u007f\\]/.test(value)) {
+  const href = typeof value === "string" ? value.trim() : "";
+  if (!href || /[\u0000-\u001f\u007f]/.test(href) || /^[/\\]{2}/.test(href)) {
     return null;
   }
-  const href = value.trim();
-  if (href.startsWith("/")) {
-    return href.startsWith("//") ? null : href;
-  }
-  return /^(https?|mailto|tel):/i.test(href) ? href : null;
+  const scheme = /^([^/?#:]*):/.exec(href)?.[1];
+  return scheme === undefined || /^(https?|mailto|tel)$/i.test(scheme) ? href : null;
 }
 
 function text(value: unknown): string | undefined {

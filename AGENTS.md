@@ -14,7 +14,7 @@ It is a Next.js 16 app (App Router, TypeScript, Tailwind CSS v4, Node 24) that r
 | `components/` | the React components, among them the preview banner and the bridge to the admin |
 | `lib/` | the CMS client (`cms.ts`), the cached reads (`articles.ts`), their tags (`tags.ts`), the locales (`locales.ts`), preview (`preview.ts`) and the signature check (`webhook.ts`) |
 | `cms/` | the types generated from the host's schema |
-| `proxy.ts` | the response headers set per request: `frame-ancestors` and `Referrer-Policy` |
+| `proxy.ts` | the 404 for a path in another letter case or a slug that cannot be one, and the response headers set per request: `frame-ancestors` and `Referrer-Policy` |
 | `instrumentation.ts` | the warning at server start for a malformed `FLUENTCMS_ADMIN_ORIGIN` |
 | `scripts/generate.mjs` | what `npm run cms:generate` runs |
 
@@ -36,7 +36,7 @@ npm run cms:generate -- --url <host origin>
 
 - `cms/fluentcms.ts` is generated. Never edit it; change the content types on the host and generate it again.
 - The CMS client and every key, token and secret stay in modules that only the server runs. A module that reads one imports `server-only`, as `lib/cms.ts` does, and no variable gets the `NEXT_PUBLIC_` prefix.
-- Every cached read carries its tags from `lib/tags.ts`, for each type it populates, or the webhook cannot reach it. It carries `allTag` (`*`) too, which the webhook revalidates past 100 types.
+- Every cached read carries its tags from `lib/tags.ts`, for each type it populates and `media` when it shows an asset, or the webhook cannot reach it. It carries `allTag` (`*`) too, which the webhook revalidates past 100 types.
 - Nothing reads the host at build time: `next build` must pass with no `.env.local` and no host. Read the host inside `use cache` or after `connection()`, and call `getCms()` there, not at module level.
 - The preview route proves the token by reading the draft before it turns Draft Mode on. A preview token is never sent together with the key, and never logged.
 - The webhook route verifies the signature over the raw bytes before it parses them.

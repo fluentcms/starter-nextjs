@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import type { Author } from "@/cms/fluentcms";
 import { listArticles, populated } from "@/lib/articles";
 import type { Locale } from "@/lib/locales";
@@ -10,25 +11,15 @@ import { PublishDate } from "./publish-date";
 
 export async function ArticleList({ locale, page }: { locale: Locale; page: number }) {
   const { articles, hasNext } = await listArticles(locale, page);
+  if (articles.length === 0 && page > 1) {
+    notFound();
+  }
 
   return (
     <>
       <LocaleSwitch current={locale} />
       <h1 className="mb-8 text-3xl font-semibold tracking-tight">Articles</h1>
-      {articles.length === 0 && (
-        <p>
-          {page === 1 ? (
-            "No articles yet."
-          ) : (
-            <>
-              There are no articles on this page.{" "}
-              <Link href={articlesPath(locale)} className="text-blue-700 underline">
-                Go to the first page
-              </Link>
-            </>
-          )}
-        </p>
-      )}
+      {articles.length === 0 && <p>No articles yet.</p>}
       <ul className="space-y-6">
         {articles.map((article) => {
           const hero = toImage(article.hero);

@@ -10,6 +10,11 @@ const deliveryPattern = /^[A-Za-z0-9-]{1,64}$/;
 const idPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 // The host's type tag is `type:<site id or "global">:<type>`; its `entry:<id>` and `site:<id>` tags name no type.
 const hostTypeTag = /^type:[^:]{1,64}:([^:]+)$/;
+// Its tag of an asset is `media:<id>`, which comes with no type.
+const hostMediaTag = /^(media):/;
+// The events that change what the Delivery API answers. The host's other content and media events are ignored.
+const contentEvents = ["content.published", "content.unpublished", "content.trashed", "content.restored", "content.purged"];
+const mediaEvents = ["media.updated", "media.replaced", "media.deleted"];
 
 class TooLarge extends Error {}
 
@@ -103,12 +108,16 @@ export async function POST(request: NextRequest) {
     return answer(200, { ok: true });
   }
 
-  if (event.startsWith("content.")) {
+  if (contentEvents.includes(event)) {
     const { type, documentId } = data;
     if (typeof type !== "string" || !typePattern.test(type) || typeof documentId !== "string" || !idPattern.test(documentId)) {
       return answer(400, { error: "Content event without a valid type and documentId." });
     }
     return expire([typeTag(type), entryTag(type, documentId)]);
+  }
+
+  if (mediaEvents.includes(event)) {
+    return expire([typeTag("media")]);
   }
 
   if (event === "cache.invalidated") {
@@ -119,7 +128,7 @@ export async function POST(request: NextRequest) {
     }
     // Since 1.1.0 data.types names every type for a `site:` tag, which names none; a 1.0.0 host sends tags only.
     const candidates = [
-      ...(tags ?? []).map((tag) => (typeof tag === "string" ? hostTypeTag.exec(tag)?.[1] : undefined)),
+      ...(tags ?? []).map((tag) => (typeof tag === "string" ? (hostTypeTag.exec(tag) ?? hostMediaTag.exec(tag))?.[1] : undefined)),
       ...(named ?? []),
     ];
     const types = new Set<string>();

@@ -5,7 +5,7 @@ import type { Article } from "@/cms/fluentcms";
 import { getPreviewCms } from "./cms";
 import { isLocale, locales, type Locale } from "./locales";
 import { readBodyImages, type Image } from "./media";
-import { draftPath } from "./paths";
+import { draftPath, isSlug } from "./paths";
 
 export interface PreviewSession {
   token: string;
@@ -33,18 +33,6 @@ const cookieLimit = 4096;
 const sessionOverhead = JSON.stringify({ token: "", id: "00000000-0000-0000-0000-000000000000", locale: "" }).length + Math.max(...locales.map((locale) => locale.length));
 const longestToken = Math.floor(((cookieLimit - sessionCookie.length - 1) * 3) / 4) - sessionOverhead;
 
-// One path segment of the site's article route: no separator, escape, dot segment, space or control character.
-export function isSlug(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= 200 &&
-    value !== "." &&
-    value !== ".." &&
-    !/[/\\%?#\s\u0000-\u001f\u007f]/.test(value)
-  );
-}
-
 export function parseSession(input: { token?: unknown; id?: unknown; locale?: unknown }): PreviewSession | null {
   const { token, id, locale } = input;
   if (typeof token !== "string" || token.length < 16 || token.length > longestToken || !tokenShape.test(token)) {
@@ -64,9 +52,12 @@ export function addressOf(article: Article, id: string): string {
   return isSlug(article.slug) ? article.slug : id;
 }
 
-// The host answers 401 for a token that is invalid or expired, 400 for a request outside its entry, 404 for an entry that is gone.
+// The host's codes for a read outside the token's entry and locale, a token that is not valid and one that has expired.
+const tokenCodes = ["FCMS3028", "FCMS3029", "FCMS3030"];
+
+// Any other problem, such as a 400 for the site's own query or the 404 of a wrong FLUENTCMS_URL, is an error of the site.
 function isRefused(error: unknown): boolean {
-  return error instanceof FluentCmsProblem && [400, 401, 403, 404].includes(error.status);
+  return error instanceof FluentCmsProblem && (error.status === 401 || (error.code !== undefined && tokenCodes.includes(error.code)));
 }
 
 async function readDraft(session: PreviewSession): Promise<Article> {
