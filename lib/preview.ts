@@ -55,9 +55,14 @@ export function addressOf(article: Article, id: string): string {
 // The host's codes for a read outside the token's entry and locale, a token that is not valid and one that has expired.
 const tokenCodes = ["FCMS3028", "FCMS3029", "FCMS3030"];
 
-// Any other problem, such as a 400 for the site's own query or the 404 of a wrong FLUENTCMS_URL, is an error of the site.
+// The host answers 401 for a token that is invalid or expired, 403 for one without the read, and 404 with a code for an entry
+// that is gone. A 400 without a token code is the site's own query, and a 404 without a code is a wrong FLUENTCMS_URL.
 function isRefused(error: unknown): boolean {
-  return error instanceof FluentCmsProblem && (error.status === 401 || (error.code !== undefined && tokenCodes.includes(error.code)));
+  if (!(error instanceof FluentCmsProblem)) {
+    return false;
+  }
+  const { status, code } = error;
+  return status === 401 || status === 403 || (status === 404 && code !== undefined) || (status === 400 && code !== undefined && tokenCodes.includes(code));
 }
 
 async function readDraft(session: PreviewSession): Promise<Article> {

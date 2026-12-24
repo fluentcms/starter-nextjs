@@ -13,7 +13,7 @@ export interface Image {
 // and is not proxied.
 export function toImage(media: MediaReference | null | undefined): Image | null {
   const url = media?.urls?.original;
-  if (!url || !media.mimeType?.startsWith("image/")) {
+  if (!url || (media.mimeType != null && !/^image\//i.test(media.mimeType))) {
     return null;
   }
   return { src: cmsUrl(url), alt: media.alt ?? "", width: media.width ?? 1200, height: media.height ?? 675 };
