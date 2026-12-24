@@ -22,7 +22,7 @@ export function ArticleView({ article, images, locale }: { article: Article; ima
           {article.publishedOn && <PublishDate value={article.publishedOn} locale={locale} />}
         </p>
       </header>
-      {hero && <CmsImage image={hero} className="h-auto w-full rounded" />}
+      {hero && <CmsImage image={hero} eager className="h-auto w-full rounded" />}
       <RichText value={article.body} images={images} />
       <Sections sections={article.sections} />
       {tags.length > 0 && (

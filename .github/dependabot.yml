@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # Released together, with the same version.
+      next:
+        patterns: ["next", "eslint-config-next"]
     ignore:
       # eslint-config-next 16.5.1 accepts TypeScript below 6.1 only, and the build fails on 7.
       - dependency-name: typescript

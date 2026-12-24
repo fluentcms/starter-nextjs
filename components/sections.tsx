@@ -1,6 +1,6 @@
 import type { Article } from "@/cms/fluentcms";
 import { toImage } from "@/lib/media";
-import { CmsImage } from "./cms-image";
+import { CmsImage, columnSizes } from "./cms-image";
 
 type Section = NonNullable<Article["sections"]>[number];
 
@@ -25,11 +25,12 @@ function renderSection(section: Section) {
       );
     case "gallery": {
       const images = (section.images ?? []).map(toImage).filter((image) => image !== null);
+      const columns = section.columns || 3;
       return (
         <figure>
-          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${section.columns || 3}, minmax(0, 1fr))` }}>
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
             {images.map((image, index) => (
-              <CmsImage key={index} image={image} className="h-auto w-full rounded" />
+              <CmsImage key={index} image={image} sizes={columnSizes(columns)} className="h-auto w-full rounded" />
             ))}
           </div>
           {section.caption && <figcaption className="mt-1 text-sm text-gray-600">{section.caption}</figcaption>}

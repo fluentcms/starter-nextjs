@@ -4,14 +4,14 @@ import type { Author } from "@/cms/fluentcms";
 import { listArticles, populated } from "@/lib/articles";
 import type { Locale } from "@/lib/locales";
 import { toImage } from "@/lib/media";
-import { articlePath, articlesPath } from "@/lib/paths";
+import { articlePath, articlesPath, isPastLastPage } from "@/lib/paths";
 import { CmsImage } from "./cms-image";
 import { LocaleSwitch } from "./locale-switch";
 import { PublishDate } from "./publish-date";
 
 export async function ArticleList({ locale, page }: { locale: Locale; page: number }) {
   const { articles, hasNext } = await listArticles(locale, page);
-  if (articles.length === 0 && page > 1) {
+  if (isPastLastPage(page, articles.length)) {
     notFound();
   }
 
@@ -26,7 +26,7 @@ export async function ArticleList({ locale, page }: { locale: Locale; page: numb
           const author = populated<Author>(article.author);
           return (
             <li key={article.id} className="flex gap-4">
-              {hero && <CmsImage image={hero} alt="" className="h-16 w-28 shrink-0 rounded object-cover" />}
+              {hero && <CmsImage image={hero} alt="" sizes="112px" className="h-16 w-28 shrink-0 rounded object-cover" />}
               <div>
                 <h2 className="text-lg font-semibold">
                   {article.slug ? (

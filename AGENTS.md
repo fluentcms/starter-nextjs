@@ -12,10 +12,20 @@ It is a Next.js 16 app (App Router, TypeScript, Tailwind CSS v4, Node 24) that r
 | `app/api/preview/`, `app/api/preview/exit/` | the start and the end of a draft preview |
 | `app/api/revalidate/` | the webhook's target |
 | `components/` | the React components, among them the preview banner and the bridge to the admin |
-| `lib/` | the CMS client (`cms.ts`), the cached reads (`articles.ts`), their tags (`tags.ts`), the locales (`locales.ts`), preview (`preview.ts`) and the signature check (`webhook.ts`) |
+| `app/sitemap.ts`, `app/robots.ts` | `/sitemap.xml` and `/robots.txt` |
+| `lib/cms.ts`, `lib/articles.ts` | the CMS client and the cached reads |
+| `lib/tags.ts` | the cache tags of the reads |
+| `lib/media.ts` | the images: `srcset`, the original as fallback, the Open Graph image, the images of a rich text |
+| `lib/seo.ts` | canonical URLs and `hreflang` links, and which page is a copy from a fallback locale |
+| `lib/locales.ts`, `lib/paths.ts` | the locales, the paths of the pages, and the paths the proxy refuses |
+| `lib/href.ts` | the links an author may write |
+| `lib/admin-origin.ts`, `lib/site-origin.ts` | the settings that hold an origin, checked |
+| `lib/preview.ts` | the preview session and its draft |
+| `lib/webhook.ts`, `lib/deliveries.ts` | the signature check, and the tags a delivery revalidates |
 | `cms/` | the types generated from the host's schema |
 | `proxy.ts` | the 404 for a path in another letter case or a slug that cannot be one, and the response headers set per request: `frame-ancestors` and `Referrer-Policy` |
-| `instrumentation.ts` | the warning at server start for a malformed `FLUENTCMS_ADMIN_ORIGIN` |
+| `instrumentation.ts` | the warning at server start for a malformed `FLUENTCMS_ADMIN_ORIGIN` or `FLUENTCMS_SITE_ORIGIN` |
+| `tests/` | the tests of `lib/`; `hooks.mjs` lets Node resolve the imports as the bundler does |
 | `scripts/generate.mjs` | what `npm run cms:generate` runs |
 
 ## Commands
@@ -25,12 +35,13 @@ npm ci
 npm run dev
 npm run lint
 npm run typecheck
+npm test
 npm run build
 npm run cms:generate -- --host <host project folder>
 npm run cms:generate -- --url <host origin>
 ```
 
-`cms:generate` needs the .NET 10 SDK. The `--url` form reads a management key from `FLUENTCMS_TOKEN`. Add `--check` to fail on a stale file without writing it. There are no tests; run lint, type-check and build before you say a change works. The server reads `.env.local`, made from `.env.example`.
+`cms:generate` needs the .NET 10 SDK. The `--url` form reads a management key from `FLUENTCMS_TOKEN`. Add `--check` to fail on a stale file without writing it. Run lint, type-check, tests and build before you say a change works. The tests run on Node's own runner, which takes no JSX: a function to test goes into `lib/`, in a module that calls no API of Next.js as it loads. The server reads `.env.local`, made from `.env.example`.
 
 ## Rules that are easy to break
 
@@ -38,6 +49,7 @@ npm run cms:generate -- --url <host origin>
 - The CMS client and every key, token and secret stay in modules that only the server runs. A module that reads one imports `server-only`, as `lib/cms.ts` does, and no variable gets the `NEXT_PUBLIC_` prefix.
 - Every cached read carries its tags from `lib/tags.ts`, for each type it populates and `media` when it shows an asset, or the webhook cannot reach it. It carries `allTag` (`*`) too, which the webhook revalidates past 100 types.
 - Nothing reads the host at build time: `next build` must pass with no `.env.local` and no host. Read the host inside `use cache` or after `connection()`, and call `getCms()` there, not at module level.
+- An absolute URL of the site is built from `siteOrigin()`, never from the request: pages are cached, so a forged `Host` header would be stored.
 - The preview route proves the token by reading the draft before it turns Draft Mode on. A preview token is never sent together with the key, and never logged.
 - The webhook route verifies the signature over the raw bytes before it parses them.
 - Every dependency is pinned to an exact version. Do not add one without saying so.
