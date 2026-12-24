@@ -32,7 +32,7 @@ function tagEntries(article: Article) {
 export async function listArticles(locale: Locale, page: number) {
   "use cache";
   cacheLife("hours");
-  cacheTag(allTag, typeTag("article"), typeTag("author"));
+  cacheTag(allTag, typeTag("article"), typeTag("author"), typeTag("media"));
 
   let result;
   try {
@@ -58,7 +58,7 @@ export async function getArticle(locale: Locale, slug: string) {
   "use cache";
   cacheLife("hours");
   // Tagged before the read, so that a later publish also undoes a cached "not found".
-  cacheTag(allTag, typeTag("article"), typeTag("author"), typeTag("tag"));
+  cacheTag(allTag, typeTag("article"), typeTag("author"), typeTag("tag"), typeTag("media"));
 
   // The client refuses these two as path segments.
   if (slug === "." || slug === "..") {

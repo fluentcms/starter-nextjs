@@ -187,7 +187,7 @@ The admin is served over HTTPS only, so the frame is cross-site even on your mac
 
 Two limits to know about:
 
-- The Draft Mode cookie of Next.js has one value per build and lasts beyond the preview. Someone who once opened a preview link sees no draft after the token expires, but skips the page cache until the next build or until they exit the preview.
+- The Draft Mode cookie of Next.js has one value per build. The site gives it the remaining life of the token, so the browser drops it when the token expires. Until then, or until they exit the preview, someone who opened a preview link skips the page cache. A copy of the cookie's value kept elsewhere skips the page cache until the next build, but shows no draft.
 - The exit link and the published view are plain `GET` links, so another site can end a visitor's preview. It can do nothing else with them.
 
 ### Browsers
@@ -232,9 +232,9 @@ A webhook tells the site that content changed. Its target is `/api/revalidate`.
 Which events to subscribe to depends on the host's output cache (`FluentCms:Delivery:Cache:OutputCache`):
 
 - **On, the default:** subscribe to `cache.invalidated` only. The host sends it after it has cleared its own cache. In FluentCMS 1.0.0 a content event can arrive before that, and the site then caches the old page for hours ([fluentcms/FluentCMS#4104](https://github.com/fluentcms/FluentCMS/issues/4104)). From 1.1.0 the host sends `content.published`, `content.unpublished`, `content.trashed` and `content.restored` only after it has cleared its cache for that change; `content.purged` does not wait. On a host with several instances and the in-memory output cache, only one instance's copies are cleared, and the others serve theirs for up to `FluentCms:Delivery:Cache:OutputCacheDuration`, one minute by default.
-- **Off:** no `cache.invalidated` is sent, so subscribe to the content events, such as `content.published`, `content.unpublished`, `content.trashed`, `content.restored` and `content.purged`.
+- **Off:** no `cache.invalidated` is sent, so subscribe to `content.published`, `content.unpublished`, `content.trashed`, `content.restored`, `content.purged`, `media.updated`, `media.replaced` and `media.deleted`. The site ignores the other content and media events, which change nothing that is published.
 
-The site revalidates the reads of each type that a `cache.invalidated` delivery names, in `data.types` or in a type tag of `data.tags`. Past 100 types it revalidates every read, through the tag `*`. From FluentCMS 1.1.0, `data.types` names every content type for a change of the whole site, such as its name, and the types of the entries that named a deleted asset, so such a change shows on the next request. A 1.0.0 host does not send `data.types`, and there such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`). A change in a settings area of the site sends no delivery; the starter's pages read none.
+The site revalidates the reads of each type that a `cache.invalidated` delivery names, in `data.types` or in a type tag of `data.tags`. Past 100 types it revalidates every read, through the tag `*`. From FluentCMS 1.1.0, `data.types` names every content type for a change of the whole site, such as its name, and the types of the entries that named a deleted asset, so such a change shows on the next request. A change to a media asset comes as the tag `media:<id>`, with no type, and revalidates every read that shows media. A 1.0.0 host does not send `data.types`, and there such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`). A change in a settings area of the site sends no delivery; the starter's pages read none.
 
 ### A local target
 
@@ -321,7 +321,7 @@ To show a type of your own:
 
 1. Add the site's locales to `lib/locales.ts`. A delivery key cannot read them from the host.
 2. Add the pages under `app/[locale]/`.
-3. Add its reads beside `lib/articles.ts`, as `use cache` functions, and tag them with `allTag`, `typeTag` and `entryTag` of `lib/tags.ts`. The webhook can only reach a tagged read. Tag every type a read populates.
+3. Add its reads beside `lib/articles.ts`, as `use cache` functions, and tag them with `allTag`, `typeTag` and `entryTag` of `lib/tags.ts`. The webhook can only reach a tagged read. Tag every type a read populates, and `media` when it shows a media asset.
 4. Give the key's role `content.<type>.read`.
 
 ## Deploy
@@ -339,8 +339,11 @@ Set the four variables in the server's environment. The build needs no FluentCMS
 - `npm start` speaks plain HTTP: put it behind a proxy that ends TLS. Webhooks and preview were tried behind a Cloudflare quick tunnel, which is such a proxy, on the machine of the host. A deployment on a server was not tried.
 - For webhooks, the host must reach the site over `https`.
 - For preview, the admin must be able to frame the site: set the preview template, the preview origin and `FLUENTCMS_ADMIN_ORIGIN` to the deployed addresses.
+- The preview starts at `/api/preview?token=…`, so the token reaches the access log of a proxy in front of the site. It reads one draft until it expires. Keep the query of `/api/preview` out of that log, or restrict who reads it.
 - The visitor's browser loads images from `FLUENTCMS_URL`, so that address must be public.
 - The cache of `next start` belongs to one instance. A webhook delivery reaches one instance, so the others keep their old pages. Next.js 16.5.1 says that several instances need a cache that all of them share, with tag invalidation coordinated between them, and that in a serverless environment cached entries typically do not persist across requests. See `node_modules/next/dist/docs/app/guides/self-hosting.md` and the [`cacheHandlers` reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers). This starter configures none.
+- A restart can lose a revalidation. `next start` keeps the pages on disk, in `.next/server`, and the record of expired tags in memory, so a page that was revalidated and not requested again before the restart shows its old copy until its lifetime of an hour ends. After a restart, press "Send again" in the webhook's log on the deliveries that came shortly before it. A new `npm run build` starts with no stored pages.
+- Pages are sent with `Cache-Control: s-maxage=3600, stale-while-revalidate=82800`. A CDN that follows it serves its own copy for that long, and the webhook purges no CDN: purge it on the same events, or have it not store the pages.
 
 ## Versions and updates
 

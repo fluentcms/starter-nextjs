@@ -1,8 +1,8 @@
 import { FluentCmsProblem } from "@fluentcms/client";
 import type { NextRequest } from "next/server";
 import { isLocale } from "@/lib/locales";
-import { articlePath, articlesPath, draftPath } from "@/lib/paths";
-import { addressOf, endPreview, isSlug, parseSession, proveSession, startPreview } from "@/lib/preview";
+import { articlePath, articlesPath, draftPath, isSlug } from "@/lib/paths";
+import { addressOf, endPreview, parseSession, proveSession, startPreview } from "@/lib/preview";
 
 function refuse(message: string, status: number) {
   return new Response(message, { status, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });

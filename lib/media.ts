@@ -9,10 +9,11 @@ export interface Image {
   height: number;
 }
 
-// Null for a reference that was not populated, and for a private asset, which has no URL and is not proxied.
+// Null for a reference that was not populated, for a file that is not an image, and for a private asset, which has no URL
+// and is not proxied.
 export function toImage(media: MediaReference | null | undefined): Image | null {
   const url = media?.urls?.original;
-  if (!url) {
+  if (!url || (media.mimeType != null && !/^image\//i.test(media.mimeType))) {
     return null;
   }
   return { src: cmsUrl(url), alt: media.alt ?? "", width: media.width ?? 1200, height: media.height ?? 675 };
