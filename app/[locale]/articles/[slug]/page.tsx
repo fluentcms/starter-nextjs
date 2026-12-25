@@ -13,6 +13,7 @@ import { slugFromParam } from "@/lib/paths";
 import { loadDraft } from "@/lib/preview";
 import { articleLinks } from "@/lib/seo";
 import { siteOrigin } from "@/lib/site-origin";
+import { textsOf } from "@/lib/texts";
 
 export const ensureStatic = "navigation";
 export const instant = false;
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   // No second read of the draft for its title: generateMetadata and the page do not share a React cache.
   if ((await draftMode()).isEnabled) {
-    return { title: "Draft preview", robots: { index: false, follow: false } };
+    return { title: textsOf(locale).draftTitle, robots: { index: false, follow: false } };
   }
   const found = await getArticle(locale, slugFromParam(slug));
   if (!found) {
@@ -72,34 +73,38 @@ export default async function ArticlePage({ params }: Props) {
   return (
     <>
       <LocaleSwitch current={locale} addresses={found.addresses} />
-      <ArticleView article={found.article} images={found.images} locale={locale} />
+      <ArticleView article={found.article} images={found.images} links={found.links} locale={locale} />
     </>
   );
 }
 
 async function DraftArticle({ locale, slug }: { locale: Locale; slug: string }) {
   const draft = await loadDraft(locale, slug);
+  const texts = textsOf(locale);
   if (draft.state === "expired") {
     return (
-      <PreviewBanner href={exitHref(locale, slug)}>
-        This preview has expired. Open it again from the admin, or exit to the published site.
+      <PreviewBanner href={exitHref(locale, slug)} locale={locale}>
+        {texts.draftExpired}
       </PreviewBanner>
     );
   }
   if (draft.state === "elsewhere") {
     return (
-      <PreviewBanner href={exitHref(locale, slug)}>
-        This page is not the article being previewed. <a href={draft.path} className="underline">Open the draft</a>.
+      <PreviewBanner href={exitHref(locale, slug)} locale={locale}>
+        {texts.draftElsewhere}{" "}
+        <a href={draft.path} className="underline">
+          {texts.openDraft}
+        </a>
       </PreviewBanner>
     );
   }
   const origin = adminOrigin();
-  const { article, images, session, address } = draft;
+  const { article, images, links, session, address } = draft;
   return (
     <>
-      <PreviewBanner href={exitHref(locale, address)} />
+      <PreviewBanner href={exitHref(locale, address)} locale={locale} />
       {origin && <PreviewBridge adminOrigin={origin} entry={{ type: "article", id: session.id, locale }} />}
-      <ArticleView article={article} images={images} locale={locale} />
+      <ArticleView article={article} images={images} links={links} locale={locale} />
     </>
   );
 }

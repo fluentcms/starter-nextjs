@@ -32,6 +32,12 @@ test("a locale in another letter case is refused", () => {
   }
 });
 
+test("an unknown locale is refused before its 404 is rendered and stored", () => {
+  for (const path of ["/de/articles", "/de/articles/post-7", "/de/articles/page/2"]) {
+    assert.equal(isRefusedPath(path), true, path);
+  }
+});
+
 test("a slug that no article can have is refused", () => {
   for (const path of ["/en/articles/Post-8", "/en/articles/made_up", "/en/articles/a--b", "/en/articles/a%20b", "/en/articles/%E0%A4%A"]) {
     assert.equal(isRefusedPath(path), true, path);
@@ -39,7 +45,7 @@ test("a slug that no article can have is refused", () => {
 });
 
 test("the other paths go to their page", () => {
-  const paths = ["/", "/en", "/en/articles", "/fr/articles/post-7", "/fr/articles/%C3%A9t%C3%A9", "/en/articles/page/2", "/de/articles", "/api/revalidate", "/sitemap.xml"];
+  const paths = ["/", "/en", "/en/articles", "/fr/articles/post-7", "/fr/articles/%C3%A9t%C3%A9", "/en/articles/page/2", "/api/revalidate", "/sitemap.xml", "/sitemaps/1.xml"];
   for (const path of paths) {
     assert.equal(isRefusedPath(path), false, path);
   }

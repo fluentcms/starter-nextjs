@@ -11,19 +11,25 @@ It is a Next.js 16 app (App Router, TypeScript, Tailwind CSS v4, Node 24) that r
 | `app/[locale]/` | the pages: the article list, its further pages and an article, with loading, not-found and error states |
 | `app/api/preview/`, `app/api/preview/exit/` | the start and the end of a draft preview |
 | `app/api/revalidate/` | the webhook's target |
+| `app/global-not-found.tsx` | the 404 of an address no route has, and of those the proxy refuses |
 | `components/` | the React components, among them the preview banner and the bridge to the admin |
-| `app/sitemap.ts`, `app/robots.ts` | `/sitemap.xml` and `/robots.txt` |
+| `app/sitemap.xml/`, `app/sitemaps/`, `app/robots.ts` | `/sitemap.xml`, its files past 50,000 URLs, and `/robots.txt` |
 | `lib/cms.ts`, `lib/articles.ts` | the CMS client and the cached reads |
+| `lib/retry.ts`, `lib/concurrency.ts` | the second try after a 429 or 503, and the limit of parallel reads |
+| `lib/rich-text.ts`, `lib/references.ts` | what a rich text names by id and the ids of its headings; the reads of those images and links |
+| `lib/texts.ts` | the texts of the interface, per locale |
 | `lib/tags.ts` | the cache tags of the reads |
-| `lib/media.ts` | the images: `srcset`, the original as fallback, the Open Graph image, the images of a rich text |
+| `lib/media.ts` | the images: `srcset`, the original as fallback, the Open Graph image |
 | `lib/seo.ts` | canonical URLs and `hreflang` links, and which page is a copy from a fallback locale |
-| `lib/locales.ts`, `lib/paths.ts` | the locales, the paths of the pages, and the paths the proxy refuses |
+| `lib/sitemap.ts` | the URLs and the XML of the sitemap |
+| `lib/locales.ts`, `lib/root-locale.ts`, `lib/paths.ts` | the locales, the locale of the address for files without params, the paths of the pages, and the paths the proxy refuses |
 | `lib/href.ts` | the links an author may write |
 | `lib/admin-origin.ts`, `lib/site-origin.ts` | the settings that hold an origin, checked |
 | `lib/preview.ts` | the preview session and its draft |
 | `lib/webhook.ts`, `lib/deliveries.ts` | the signature check, and the tags a delivery revalidates |
 | `cms/` | the types generated from the host's schema |
-| `proxy.ts` | the 404 for a path in another letter case or a slug that cannot be one, and the response headers set per request: `frame-ancestors` and `Referrer-Policy` |
+| `Dockerfile` | the image, from the standalone output |
+| `proxy.ts` | the 404 for a path in another letter case, an unknown locale or a slug that cannot be one, and the response headers set per request: `frame-ancestors` and `Referrer-Policy` |
 | `instrumentation.ts` | the warning at server start for a malformed `FLUENTCMS_ADMIN_ORIGIN` or `FLUENTCMS_SITE_ORIGIN` |
 | `tests/` | the tests of `lib/`; `hooks.mjs` lets Node resolve the imports as the bundler does |
 | `scripts/generate.mjs` | what `npm run cms:generate` runs |
@@ -47,7 +53,8 @@ npm run cms:generate -- --url <host origin>
 
 - `cms/fluentcms.ts` is generated. Never edit it; change the content types on the host and generate it again.
 - The CMS client and every key, token and secret stay in modules that only the server runs. A module that reads one imports `server-only`, as `lib/cms.ts` does, and no variable gets the `NEXT_PUBLIC_` prefix.
-- Every cached read carries its tags from `lib/tags.ts`, for each type it populates and `media` when it shows an asset, or the webhook cannot reach it. It carries `allTag` (`*`) too, which the webhook revalidates past 100 types.
+- Every cached read carries its tags from `lib/tags.ts`, for each type it populates and `media` when it shows an asset, or the webhook cannot reach it. It carries `allTag` (`*`) too, which the webhook revalidates past 100 tags. Pass them through `withRemoved`, or a removed entry is served once more.
+- A text of the interface goes into `lib/texts.ts` in every locale, never into a component.
 - Nothing reads the host at build time: `next build` must pass with no `.env.local` and no host. Read the host inside `use cache` or after `connection()`, and call `getCms()` there, not at module level.
 - An absolute URL of the site is built from `siteOrigin()`, never from the request: pages are cached, so a forged `Host` header would be stored.
 - The preview route proves the token by reading the draft before it turns Draft Mode on. A preview token is never sent together with the key, and never logged.
