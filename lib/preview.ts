@@ -4,8 +4,9 @@ import { cookies, draftMode } from "next/headers";
 import type { Article } from "@/cms/fluentcms";
 import { getPreviewCms } from "./cms";
 import { isLocale, locales, type Locale } from "./locales";
-import { readBodyImages, type Image } from "./media";
+import type { Image } from "./media";
 import { draftPath, isSlug } from "./paths";
+import { readBodyReferences } from "./references";
 
 export interface PreviewSession {
   token: string;
@@ -14,7 +15,7 @@ export interface PreviewSession {
 }
 
 export type DraftState =
-  | { state: "draft"; article: Article; images: Record<string, Image>; session: PreviewSession; address: string }
+  | { state: "draft"; article: Article; images: Record<string, Image>; links: Record<string, string>; session: PreviewSession; address: string }
   | { state: "elsewhere"; path: string }
   | { state: "expired" };
 
@@ -164,7 +165,8 @@ export async function loadDraft(locale: Locale, slug: string): Promise<DraftStat
   if (session.locale !== locale || address !== slug) {
     return { state: "elsewhere", path: draftPath(session.locale, address) };
   }
-  // A token reads no media asset, so the assets of the body are read apart, with the key: only the public ones show.
-  const images = await readBodyImages(article.body, locale);
-  return { state: "draft", article, images, session, address };
+  // A token reads its one entry and no media asset, so what the body names is read apart, with the key: only the public
+  // assets and the published articles show.
+  const { images, links } = await readBodyReferences(article.body, locale);
+  return { state: "draft", article, images, links, session, address };
 }

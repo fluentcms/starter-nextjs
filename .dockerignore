@@ -1,0 +1,12 @@
+.git
+.github
+.next
+node_modules
+out
+tests
+# Settings and keys belong to the environment of the container, not to its image.
+.env*
+*.md
+*.log
+Dockerfile
+.dockerignore

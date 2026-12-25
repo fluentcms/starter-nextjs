@@ -26,6 +26,22 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t site .
+      # Healthy without a FluentCMS host.
+      - run: |
+          docker run -d --name site --read-only site
+          for attempt in $(seq 20); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' site)" = healthy ] && exit 0
+            sleep 3
+          done
+          docker logs site
+          exit 1
+
   # A file system that ignores letter case shows faults that Linux does not.
   windows:
     name: build (Windows)

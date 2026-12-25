@@ -28,14 +28,15 @@ export function slugFromParam(param: string): string {
 }
 
 // Next.js stores a page under the path of the request, and on Windows and macOS /FR/articles and /fr/articles are one file.
-// So a path in another letter case is refused before it renders, as is a slug that no article can have.
+// So a path in another letter case is refused before it renders, as are an unknown locale and a slug that no article can
+// have, whose 404 would each be stored.
 export function isRefusedPath(pathname: string): boolean {
   const [locale, section, ...rest] = pathname.split("/").filter(Boolean).map(slugFromParam);
   if (locale === undefined) {
     return false;
   }
   if (!isLocale(locale)) {
-    return locales.some((known) => known.toLowerCase() === locale.toLowerCase());
+    return section === "articles" || locales.some((known) => known.toLowerCase() === locale.toLowerCase());
   }
   return section === "articles" && rest.length === 1 && !isSlug(rest[0]);
 }

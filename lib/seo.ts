@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { Article } from "@/cms/fluentcms";
 import { defaultLocale, locales, type Locale } from "./locales";
 import { articlePath, articlesPath } from "./paths";
+import { textsOf } from "./texts";
 
 // An article in one locale: its slug there, and the locale its text is in.
 export interface Address {
@@ -10,6 +11,10 @@ export interface Address {
 }
 
 export type Addresses = Partial<Record<Locale, Address>>;
+
+export type DatedAddress = Address & { updatedAt?: string };
+
+export type ListedArticle = Partial<Record<Locale, DatedAddress>>;
 
 export type Paths = Partial<Record<Locale, string>>;
 
@@ -67,7 +72,7 @@ export function listPaths(): Paths {
 }
 
 export function listMetadata(origin: string | null, locale: Locale, page: number): Metadata {
-  const title = "Articles";
+  const title = textsOf(locale).articles;
   const canonical = origin ? origin + articlesPath(locale, page) : undefined;
   const languages = origin && page === 1 ? languagesOf(origin, listPaths()) : undefined;
   return { title, alternates: { canonical, languages }, openGraph: { type: "website", title, url: canonical } };

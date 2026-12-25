@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
 import { effectOf } from "@/lib/deliveries";
+import { removedTag } from "@/lib/tags";
 import { checkSignatureHeader, matchesSignature } from "@/lib/webhook";
 
 const maxBodyBytes = 1024 * 1024;
@@ -99,7 +100,12 @@ export async function POST(request: NextRequest) {
     return answer(200, { ignored: event.slice(0, 64) });
   }
   for (const tag of effect.revalidate) {
-    revalidateTag(tag, { expire: 0 });
+    if (effect.removed) {
+      revalidateTag(removedTag(tag), { expire: 0 });
+    } else {
+      // The next request still gets the old copy while a new one is made, for as long as the page would have lived.
+      revalidateTag(tag, "hours");
+    }
   }
   return answer(200, { revalidated: effect.revalidate });
 }

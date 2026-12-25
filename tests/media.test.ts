@@ -65,3 +65,16 @@ test("the Open Graph image is the width nearest 1200, with its own size", () => 
   assert.deepEqual(toOpenGraphImage(asset()), { url: at(1280), width: 1280, height: 720, alt: "A hero" });
   assert.deepEqual(toOpenGraphImage(asset({ alt: null }, [])), { url: original, alt: undefined });
 });
+
+test("an image without a recorded size has none, rather than a guess", () => {
+  const image = toImage(asset({ width: null, height: null }));
+  assert.equal(image?.width, undefined);
+  assert.equal(image?.height, undefined);
+  assert.equal(toOpenGraphImage(asset({ width: null, height: null }))?.height, undefined);
+});
+
+test("an SVG is drawn, and is no Open Graph image", () => {
+  const svg = asset({ mimeType: "image/svg+xml", width: null, height: null }, []);
+  assert.equal(toImage(svg)?.src, original);
+  assert.equal(toOpenGraphImage(svg), undefined);
+});

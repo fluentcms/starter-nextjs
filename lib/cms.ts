@@ -1,6 +1,7 @@
 import "server-only";
 import { FluentCmsClient } from "@fluentcms/client";
 import { createClient } from "@/cms/fluentcms";
+import { retrying } from "./retry";
 
 function requireEnv(name: "FLUENTCMS_URL" | "FLUENTCMS_KEY"): string {
   const value = process.env[name];
@@ -15,6 +16,7 @@ export function getClient() {
   return new FluentCmsClient({
     baseUrl: requireEnv("FLUENTCMS_URL"),
     headers: { Authorization: `ApiKey ${requireEnv("FLUENTCMS_KEY")}` },
+    fetch: retrying(fetch),
     timeoutMs: 10_000,
   });
 }
@@ -29,6 +31,7 @@ export function getPreviewCms(token: string) {
     new FluentCmsClient({
       baseUrl: requireEnv("FLUENTCMS_URL"),
       headers: { Authorization: `Preview ${token}` },
+      fetch: retrying(fetch),
       timeoutMs: 10_000,
     }),
   );

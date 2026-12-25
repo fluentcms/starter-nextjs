@@ -7,8 +7,11 @@ import { PublishDate } from "./publish-date";
 import { RichText } from "./rich-text";
 import { Sections } from "./sections";
 
-// Takes the article as an object, however it was read. `images` are those of the media nodes of the body.
-export function ArticleView({ article, images, locale }: { article: Article; images: Record<string, Image>; locale: Locale }) {
+type Props = { article: Article; images: Record<string, Image>; links: Record<string, string>; locale: Locale };
+
+// Takes the article as an object, however it was read. `images` are those of the media nodes of the body, and `links` the
+// paths of its entry links.
+export function ArticleView({ article, images, links, locale }: Props) {
   const hero = toImage(article.hero);
   const author = populated<Author>(article.author);
   const tags = (article.tags ?? []).map((tag) => populated<Tag>(tag)).filter((tag) => tag !== null);
@@ -23,7 +26,7 @@ export function ArticleView({ article, images, locale }: { article: Article; ima
         </p>
       </header>
       {hero && <CmsImage image={hero} eager className="h-auto w-full rounded" />}
-      <RichText value={article.body} images={images} />
+      <RichText value={article.body} images={images} links={links} />
       <Sections sections={article.sections} />
       {tags.length > 0 && (
         <ul className="flex flex-wrap gap-2 text-sm">

@@ -149,6 +149,8 @@ npm run dev
 
 Open `http://localhost:3000`. It redirects to `/en/articles`, the list of the sample's articles. Open an article, and switch to `fr` with the language links. Images load in the visitor's browser from `FLUENTCMS_URL`; private media is not shown. An image has a `srcset` of the widths the host makes of it (`urls.sources`, from FluentCMS 1.2.0); an SVG, and any image of an older host, is the original file.
 
+The texts of the site itself, such as "Next" and "Page not found", are in `lib/texts.ts`, for each locale.
+
 The webhook section below is easier to check against a production build, which caches pages as a deployed site does:
 
 ```bash
@@ -233,15 +235,19 @@ What to do:
 | | With the setting | Without it, or with a malformed value |
 | --- | --- | --- |
 | Canonical URL, `hreflang` links, `og:url` | on the list and on every article | left out |
-| `/sitemap.xml` | the lists and every published article, in each locale that has it | 404 |
+| `/sitemap.xml` | the lists and every published article, in each locale that has it; past 50,000 URLs an index of `/sitemaps/1.xml` and on | 404 |
 | `/robots.txt` | keeps crawlers out of `/api/` and names the sitemap | keeps crawlers out of `/api/` |
-| Other Open Graph tags (title, description, image) | yes | yes |
+| Other Open Graph tags (title, description, and the image unless it is an SVG) | yes | yes |
 
-The server logs a warning at start when the value is malformed. A page stored before the setting changed keeps its old tags until it is revalidated or its hour ends; a new `npm run build` starts with no stored pages.
+The server logs a warning at start when the value is malformed. Pages are stored in memory, so the restart that a changed setting needs also drops the pages with the old tags.
 
 When an article has no body in a locale, the host fills it from the fallback locale, and the page is a copy: a French address with an English text. The site still shows and links it. Its canonical URL is the page of the locale the text is in, and it is left out of the `hreflang` links and of the sitemap.
 
-The sitemap is one file, and the protocol allows 50,000 URLs in a file. A larger site has to split it.
+### Links in a text
+
+- A link to an entry becomes a link to its article in the locale of the page, and stays plain text when there is none. The host leaves out a link to an entry that is not published, so the page shows it up to an hour after that entry's first publish, or at the next publish of its own.
+- Each heading has an `id` made of its words, so an author can link to `#section-2`.
+- An address without a scheme or a leading `/`, such as `other-page`, is kept as written, as FluentCMS's own renderers keep it. The browser resolves it against `/<locale>/articles/`. Write `/en/other-page` or a full address.
 
 ## Webhook
 
@@ -249,10 +255,25 @@ A webhook tells the site that content changed. Its target is `/api/revalidate`.
 
 Which events to subscribe to depends on the host's output cache (`FluentCms:Delivery:Cache:OutputCache`):
 
-- **On, the default:** subscribe to `cache.invalidated` only. The host sends it after it has cleared its own cache. In FluentCMS 1.0.0 a content event can arrive before that, and the site then caches the old page for hours ([fluentcms/FluentCMS#4104](https://github.com/fluentcms/FluentCMS/issues/4104)). From 1.1.0 the host sends `content.published`, `content.unpublished`, `content.trashed` and `content.restored` only after it has cleared its cache for that change; `content.purged` does not wait. On a host with several instances and the in-memory output cache, only one instance's copies are cleared, and the others serve theirs for up to `FluentCms:Delivery:Cache:OutputCacheDuration`, one minute by default.
+- **On, the default:** subscribe to `cache.invalidated`, `content.unpublished` and `content.trashed`. The first covers every change; the other two take a removed article off the server at once (see [What a delivery does](#what-a-delivery-does)). The host sends `cache.invalidated` after it has cleared its own cache. In FluentCMS 1.0.0 a content event can arrive before that, and the site then caches the old page for hours ([fluentcms/FluentCMS#4104](https://github.com/fluentcms/FluentCMS/issues/4104)). From 1.1.0 the host sends `content.published`, `content.unpublished`, `content.trashed` and `content.restored` only after it has cleared its cache for that change; `content.purged` does not wait. On a host with several instances and the in-memory output cache, only one instance's copies are cleared, and the others serve theirs for up to `FluentCms:Delivery:Cache:OutputCacheDuration`, one minute by default.
 - **Off:** no `cache.invalidated` is sent, so subscribe to `content.published`, `content.unpublished`, `content.trashed`, `content.restored`, `content.purged`, `media.updated`, `media.replaced` and `media.deleted`. The site ignores the other content and media events, which change nothing that is published.
 
-The site revalidates the reads of each type that a `cache.invalidated` delivery names, in `data.types` or in a type tag of `data.tags`. Past 100 types it revalidates every read, through the tag `*`. From FluentCMS 1.1.0, `data.types` names every content type for a change of the whole site, such as its name, and the types of the entries that named a deleted asset, so such a change shows on the next request. A change to a media asset comes as the tag `media:<id>`, with no type, and revalidates every read that shows media. So does the tag `media-presets:<id>`, which the host sends when an image preset or a media setting changes, such as the widths it makes. A 1.0.0 host does not send `data.types`, and there such a change shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`). A change in another settings area of the site sends no delivery; the starter's pages read none.
+### What a delivery does
+
+After a change, the first request of a page still gets the old copy, and the site makes the new one behind it; the next request gets the new copy. So a page is never slow after a publish, and an outage of the host right then does not show: the old copy is served for up to a day. Once the host answers again, the new copy can take another half a minute, since Next.js waits 30 seconds after a failed try.
+
+A removal is different: `content.unpublished`, `content.trashed`, `content.purged` and `media.deleted` drop the old copy, and the next request waits for the new one. `cache.invalidated` does not say whether something was removed, so with that event alone a removed article is served once more.
+
+Two copies of a removed article are out of the webhook's reach. A browser or a CDN may show its own (see [Deploy](#deploy)). And a page that was being made while the delivery arrived is stored with what it had read, until its hour ends or the next delivery that names it: press "Send again" in the webhook's log if a removed article still shows.
+
+| The delivery names | Revalidated |
+| --- | --- |
+| an entry (`entry:<id>` in `data.tags`, or a content event) | its page, and the lists and "not found" pages of its type; the pages of the other articles stay stored. An article page shows its author and tags, so a change of any author or tag revalidates every article. |
+| a type without an entry, or the whole site (`site:<id>`), such as a change of its name or locales | every page that shows the type |
+| `media:<id>` or `media-presets:<id>`: an asset, an image preset or the widths the host makes | every page that shows media |
+| more than 100 tags | every page |
+
+A 1.0.0 host does not send `data.types`, so there a change of the whole site shows when the cache lifetime ends (`cacheLife("hours")` in `lib/articles.ts`). A change in another settings area of the site sends no delivery; the starter's pages read none.
 
 ### A local target
 
@@ -289,11 +310,11 @@ Do not keep these lines on a deployed host. It stays in Production, with `AllowP
 
 1. In the admin, open Settings, Webhooks, and choose "New webhook".
 2. Give it a name. As the address, enter `http://localhost:3000/api/revalidate` for the template host, `http://host.docker.internal:3100/api/revalidate` for the Docker image set up as in [A local target](#a-local-target), or `https://<site>/api/revalidate`. The field's hint says `https`; a host in Development accepts `http`.
-3. Under Events, select "Cache invalidated" (`cache.invalidated`), then "Create the webhook".
+3. Under Events, select `cache.invalidated`, `content.unpublished` and `content.trashed`, then "Create the webhook".
 4. The host shows the signing secret once. Press "Show value" or "Copy", put it in `.env.local` as `FLUENTCMS_WEBHOOK_SECRET`, and restart the site.
 5. Press "Send a ping", then "Refresh". The list of deliveries should say "Delivered 200".
 
-Now change an article and publish it: the site shows the change on the next request, without a rebuild.
+Now change an article and publish it, and load its page twice: the second load shows the change, without a rebuild.
 
 | Answer in the delivery log | Meaning |
 | --- | --- |
@@ -337,9 +358,9 @@ The script reads the shell's environment, not `.env.local`. `npm run cms:generat
 
 To show a type of your own:
 
-1. Add the site's locales to `lib/locales.ts`. A delivery key cannot read them from the host.
+1. Add the site's locales to `lib/locales.ts`, and their texts to `lib/texts.ts`. A delivery key cannot read the locales from the host.
 2. Add the pages under `app/[locale]/`.
-3. Add its reads beside `lib/articles.ts`, as `use cache` functions, and tag them with `allTag`, `typeTag` and `entryTag` of `lib/tags.ts`. The webhook can only reach a tagged read. Tag every type a read populates, and `media` when it shows a media asset.
+3. Add its reads beside `lib/articles.ts`, as `use cache` functions, and tag them with the tags of `lib/tags.ts`, which says which read needs which, inside `withRemoved`. The webhook can only reach a tagged read. Tag every type a read populates, and `media` when it shows a media asset. For links to its entries from rich text, give the type its path in `lib/references.ts`.
 4. Give the key's role `content.<type>.read`.
 
 ## Deploy
@@ -354,6 +375,16 @@ npm start
 
 Set the five variables in the server's environment. The build needs no FluentCMS host.
 
+Or as a container, from the `Dockerfile`:
+
+```bash
+docker build -t my-site .
+docker run -p 3000:3000 --env-file .env.production.local my-site
+```
+
+`.env.production.local` stands for a file with the five variables, which Git and the image leave out. Inside the container `localhost` is the container itself, so `FLUENTCMS_URL` needs an address that both it and the visitor's browser can reach. The image runs as a user without rights to its files, and its health check reads `/robots.txt`, which does not depend on the host.
+
+
 - `npm start` speaks plain HTTP: put it behind a proxy that ends TLS. Webhooks and preview were tried behind a Cloudflare quick tunnel, which is such a proxy, on the machine of the host. A deployment on a server was not tried.
 - For webhooks, the host must reach the site over `https`.
 - For preview, the admin must be able to frame the site: set the preview template, the preview origin and `FLUENTCMS_ADMIN_ORIGIN` to the deployed addresses.
@@ -361,12 +392,13 @@ Set the five variables in the server's environment. The build needs no FluentCMS
 - The preview starts at `/api/preview?token=…`, so the token reaches the access log of a proxy in front of the site. It reads one draft until it expires. Keep the query of `/api/preview` out of that log, or restrict who reads it.
 - The visitor's browser loads images from `FLUENTCMS_URL`, so that address must be public.
 - The cache of `next start` belongs to one instance. A webhook delivery reaches one instance, so the others keep their old pages. Next.js 16.5.1 says that several instances need a cache that all of them share, with tag invalidation coordinated between them, and that in a serverless environment cached entries typically do not persist across requests. See `node_modules/next/dist/docs/app/guides/self-hosting.md` and the [`cacheHandlers` reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers). This starter configures none.
-- A restart can lose a revalidation. `next start` keeps the pages on disk, in `.next/server`, and the record of expired tags in memory, so a page that was revalidated and not requested again before the restart shows its old copy until its lifetime of an hour ends. After a restart, press "Send again" in the webhook's log on the deliveries that came shortly before it. A new `npm run build` starts with no stored pages.
+- Pages are stored in memory only (`isrFlushToDisk: false` in `next.config.ts`), 50 MB by default (`cacheMaxMemorySize`), and the least used go first. So the 404 pages of made-up addresses cannot fill the disk, and a restart starts with no stored page: each is made again on its first request, for which the host must answer.
+- A read that the host refuses with 429 or 503 is sent again up to two times, after the seconds of its `Retry-After`, unless that is more than five.
 - Pages are sent with `Cache-Control: s-maxage=3600, stale-while-revalidate=82800`. A CDN that follows it serves its own copy for that long, and the webhook purges no CDN: purge it on the same events, or have it not store the pages.
 
 ## Versions and updates
 
-`@fluentcms/client` and every other direct dependency are pinned to an exact version, and `package-lock.json` is committed. Dependabot opens a pull request for updates each week, with `next` and `eslint-config-next` in one. CI runs lint, type-check, tests and build, on Linux and on Windows.
+`@fluentcms/client` and every other direct dependency are pinned to an exact version, and `package-lock.json` is committed. Dependabot opens a pull request for updates each week, with `next` and `eslint-config-next` in one, and for the Node image of the `Dockerfile`. CI runs lint, type-check, tests and build, on Linux and on Windows, and builds the image.
 
 `npm test` runs the tests of `tests/` with the test runner of Node, which runs TypeScript itself. They cover the functions of `lib/` that need neither Next.js nor a host.
 
@@ -375,6 +407,8 @@ Set the five variables in the server's environment. The build needs no FluentCMS
 ## Troubleshooting
 
 **Port 3000 is taken.** `npm run dev` moves to another port and says so; `npm start` stops with `EADDRINUSE`. Choose a port with `npm run dev -- -p 3100` or `npm start -- -p 3100`, and use it in the preview origin, the preview template and the webhook's address.
+
+**A published change does not show.** The first load after a publish shows the old copy; load the page again. If it stays, look at the webhook's deliveries in the admin.
 
 **The preview pane stays empty, or shows the published page instead of the draft.** It depends on the browser and on where the site is; see [Browsers](#browsers).
 
