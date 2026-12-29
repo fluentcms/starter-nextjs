@@ -2,7 +2,7 @@
 
 Instructions for a coding agent working in this project, a site made from [starter-nextjs](https://github.com/fluentcms/starter-nextjs). [README.md](README.md) has the same ground in more detail.
 
-It is a Next.js 16 app (App Router, TypeScript, Tailwind CSS v4, Node 24) that reads published content of a [FluentCMS](https://github.com/fluentcms/FluentCMS) host through its Delivery API with `@fluentcms/client`. It previews drafts inside the FluentCMS admin and revalidates its cache when the host's webhook says so. Its pages are those of the Blog sample's articles.
+It is a Next.js 16 app (App Router, TypeScript, Tailwind CSS v4, Node 26) that reads published content of a [FluentCMS](https://github.com/fluentcms/FluentCMS) host through its Delivery API with `@fluentcms/client`. It previews drafts inside the FluentCMS admin and revalidates its cache when the host's webhook says so. Its pages are those of the Blog sample's articles.
 
 ## Layout
 

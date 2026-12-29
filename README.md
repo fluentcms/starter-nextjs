@@ -1,6 +1,6 @@
 # starter-nextjs
 
-The official Next.js frontend starter for [FluentCMS](https://github.com/fluentcms/FluentCMS), a headless CMS for .NET. It uses Next.js 16 (App Router, TypeScript), Node 24 and Tailwind CSS v4. It shows the articles of the Blog sample: a paged list and an article page in `en` and `fr`, a draft preview inside the FluentCMS admin, and revalidation by webhook.
+The official Next.js frontend starter for [FluentCMS](https://github.com/fluentcms/FluentCMS), a headless CMS for .NET. It uses Next.js 16 (App Router, TypeScript), Node 26 and Tailwind CSS v4. It shows the articles of the Blog sample: a paged list and an article page in `en` and `fr`, a draft preview inside the FluentCMS admin, and revalidation by webhook.
 
 To get it, choose "Use this template" on GitHub and clone your new repository, or run:
 
@@ -12,7 +12,7 @@ The commands below run on Windows in PowerShell. Where a POSIX shell needs anoth
 
 ## Requirements
 
-- Node 24 (`.nvmrc`) and npm.
+- Node 26 (`.nvmrc`) and npm.
 - The .NET 10 SDK. A host from the template needs it. A host from the Docker image needs it for the HTTPS certificate and to generate types.
 - For the Docker path, Docker with Compose.
 
@@ -365,7 +365,7 @@ To show a type of your own:
 
 ## Deploy
 
-The site runs on any host that runs Node 24:
+The site runs on any host that runs Node 26:
 
 ```bash
 npm ci
@@ -384,14 +384,13 @@ docker run -p 3000:3000 --env-file .env.production.local my-site
 
 `.env.production.local` stands for a file with the five variables, which Git and the image leave out. Inside the container `localhost` is the container itself, so `FLUENTCMS_URL` needs an address that both it and the visitor's browser can reach. The image runs as a user without rights to its files, and its health check reads `/robots.txt`, which does not depend on the host.
 
-
 - `npm start` speaks plain HTTP: put it behind a proxy that ends TLS. Webhooks and preview were tried behind a Cloudflare quick tunnel, which is such a proxy, on the machine of the host. A deployment on a server was not tried.
 - For webhooks, the host must reach the site over `https`.
 - For preview, the admin must be able to frame the site: set the preview template, the preview origin and `FLUENTCMS_ADMIN_ORIGIN` to the deployed addresses.
 - For search engines, set `FLUENTCMS_SITE_ORIGIN` to the public address of the site.
 - The preview starts at `/api/preview?token=…`, so the token reaches the access log of a proxy in front of the site. It reads one draft until it expires. Keep the query of `/api/preview` out of that log, or restrict who reads it.
 - The visitor's browser loads images from `FLUENTCMS_URL`, so that address must be public.
-- The cache of `next start` belongs to one instance. A webhook delivery reaches one instance, so the others keep their old pages. Next.js 16.5.1 says that several instances need a cache that all of them share, with tag invalidation coordinated between them, and that in a serverless environment cached entries typically do not persist across requests. See `node_modules/next/dist/docs/app/guides/self-hosting.md` and the [`cacheHandlers` reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers). This starter configures none.
+- The cache of `next start` belongs to one instance. A webhook delivery reaches one instance, so the others keep their old pages. Next.js 16.5.3 says that several instances need a cache that all of them share, with tag invalidation coordinated between them, and that in a serverless environment cached entries typically do not persist across requests. See `node_modules/next/dist/docs/app/guides/self-hosting.md` and the [`cacheHandlers` reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers). This starter configures none.
 - Pages are stored in memory only (`isrFlushToDisk: false` in `next.config.ts`), 50 MB by default (`cacheMaxMemorySize`), and the least used go first. So the 404 pages of made-up addresses cannot fill the disk, and a restart starts with no stored page: each is made again on its first request, for which the host must answer.
 - A read that the host refuses with 429 or 503 is sent again up to two times, after the seconds of its `Retry-After`, unless that is more than five.
 - Pages are sent with `Cache-Control: s-maxage=3600, stale-while-revalidate=82800`. A CDN that follows it serves its own copy for that long, and the webhook purges no CDN: purge it on the same events, or have it not store the pages.
@@ -402,7 +401,7 @@ docker run -p 3000:3000 --env-file .env.production.local my-site
 
 `npm test` runs the tests of `tests/` with the test runner of Node, which runs TypeScript itself. They cover the functions of `lib/` that need neither Next.js nor a host.
 
-`npm ci` warns that `eslint-plugin-import`, `eslint-plugin-jsx-a11y` and `eslint-plugin-react`, which `eslint-config-next` 16.5.1 brings in, declare ESLint up to 9. ESLint 10 is installed, and install and lint pass.
+`npm ci` warns that `eslint-plugin-import`, `eslint-plugin-jsx-a11y` and `eslint-plugin-react`, which `eslint-config-next` 16.5.3 brings in, declare ESLint up to 9. ESLint 10 is installed, and install and lint pass.
 
 ## Troubleshooting
 
