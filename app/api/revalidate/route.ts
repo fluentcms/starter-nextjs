@@ -1,5 +1,6 @@
 import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
+import { readBody } from "@/lib/body";
 import { effectOf } from "@/lib/deliveries";
 import { removedTag } from "@/lib/tags";
 import { checkSignatureHeader, matchesSignature } from "@/lib/webhook";
@@ -7,28 +8,8 @@ import { checkSignatureHeader, matchesSignature } from "@/lib/webhook";
 const maxBodyBytes = 1024 * 1024;
 const deliveryPattern = /^[A-Za-z0-9-]{1,64}$/;
 
-class TooLarge extends Error {}
-
 function answer(status: number, body: Record<string, unknown>) {
   return Response.json(body, { status });
-}
-
-async function readBody(request: NextRequest): Promise<Uint8Array> {
-  if (Number(request.headers.get("content-length") ?? 0) > maxBodyBytes) {
-    throw new TooLarge();
-  }
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  const reader = request.body?.getReader();
-  for (let read = await reader?.read(); read && !read.done; read = await reader?.read()) {
-    length += read.value.byteLength;
-    if (length > maxBodyBytes) {
-      await reader?.cancel();
-      throw new TooLarge();
-    }
-    chunks.push(read.value);
-  }
-  return Buffer.concat(chunks, length);
 }
 
 function parse(body: Uint8Array): Record<string, unknown> | null {
@@ -64,16 +45,16 @@ export async function POST(request: NextRequest) {
     return refuse(delivery, header.refused);
   }
 
-  let body: Uint8Array;
+  let body: Uint8Array | null;
   try {
-    body = await readBody(request);
-  } catch (error) {
-    if (error instanceof TooLarge) {
-      return answer(413, { error: "Body too large." });
-    }
+    body = await readBody(request, maxBodyBytes);
+  } catch {
     // A client that went away mid-body; nobody may be left to read the answer.
     console.warn("Webhook delivery %s refused: body could not be read.", delivery);
     return answer(400, { error: "Body could not be read." });
+  }
+  if (!body) {
+    return answer(413, { error: "Body too large." });
   }
 
   if (!matchesSignature(header.signature, body, secret)) {
