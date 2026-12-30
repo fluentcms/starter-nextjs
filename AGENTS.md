@@ -25,8 +25,9 @@ It is a Next.js 16 app (App Router, TypeScript, Tailwind CSS v4, Node 26) that r
 | `lib/locales.ts`, `lib/root-locale.ts`, `lib/paths.ts` | the locales, the locale of the address for files without params, the paths of the pages, and the paths the proxy refuses |
 | `lib/href.ts` | the links an author may write |
 | `lib/admin-origin.ts`, `lib/site-origin.ts` | the settings that hold an origin, checked |
-| `lib/preview.ts` | the preview session and its draft |
+| `lib/preview.ts`, `lib/preview-post.ts` | the preview session and its draft; the token that the admin posts |
 | `lib/webhook.ts`, `lib/deliveries.ts` | the signature check, and the tags a delivery revalidates |
+| `lib/body.ts` | the body of a request, up to a limit |
 | `cms/` | the types generated from the host's schema |
 | `Dockerfile` | the image, from the standalone output |
 | `proxy.ts` | the 404 for a path in another letter case, an unknown locale or a slug that cannot be one, and the response headers set per request: `frame-ancestors` and `Referrer-Policy` |
@@ -57,7 +58,7 @@ npm run cms:generate -- --url <host origin>
 - A text of the interface goes into `lib/texts.ts` in every locale, never into a component.
 - Nothing reads the host at build time: `next build` must pass with no `.env.local` and no host. Read the host inside `use cache` or after `connection()`, and call `getCms()` there, not at module level.
 - An absolute URL of the site is built from `siteOrigin()`, never from the request: pages are cached, so a forged `Host` header would be stored.
-- The preview route proves the token by reading the draft before it turns Draft Mode on. A preview token is never sent together with the key, and never logged.
+- The preview route proves the token by reading the draft before it turns Draft Mode on, and redirects with 303, since a 307 would post the token to the page. A preview token is never sent together with the key, and never logged.
 - The webhook route verifies the signature over the raw bytes before it parses them.
 - Every dependency is pinned to an exact version. Do not add one without saying so.
 - Facts about Next.js come from the documentation of the installed version in `node_modules/next/dist/docs/`, not from memory.

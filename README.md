@@ -23,7 +23,7 @@ Take one of the two paths. Keep the host in a folder of its own, outside the sit
 ### From the template
 
 ```bash
-dotnet new install FluentCMS.Templates@1.3.0
+dotnet new install FluentCMS.Templates@1.4.0
 dotnet new fluentcms -n BlogHost --sample blog
 cd BlogHost
 dotnet dev-certs https --trust
@@ -65,7 +65,7 @@ Add a `compose.yaml` beside it:
 ```yaml
 services:
   cms:
-    image: ghcr.io/fluentcms/fluentcms:1.3.0
+    image: ghcr.io/fluentcms/fluentcms:1.4.0
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8443:8443"
@@ -177,10 +177,12 @@ A draft shows on the site inside the admin's preview pane. The host needs two se
 2. The preview template of `article`. In the admin, open Settings, Site settings, Preview, put this JSON in Templates and save:
 
    ```json
-   { "article": "http://localhost:3000/api/preview?token={token}&id={id}&locale={locale}&slug={slug}" }
+   { "article": "http://localhost:3000/api/preview?token={token:post}&id={id}&locale={locale}&slug={slug}" }
    ```
 
-   For a deployed site, use `https://<site>` in place of `http://localhost:3000`.
+   For a deployed site, use `https://<site>` in place of `http://localhost:3000`. Name the final address: a redirect in front of the site drops the token.
+
+   With `{token:post}` the admin posts the preview token to the site in a form, so no access log holds it. A host or an admin before FluentCMS 1.4.0 does not know it: use `{token}` there, which puts the token in the address.
 
 3. `FLUENTCMS_ADMIN_ORIGIN` in `.env.local`: the admin's origin, exactly `https://host[:port]`, in lowercase, with no default port and no path. When the value is not an origin, the server logs a warning at start, nothing may frame the site and the preview sends no messages.
 
@@ -210,6 +212,8 @@ The steps above were run on Windows 11 on Arm, with the Docker image and a produ
 | WebKit 27.2 | does not work | does not work |
 
 Firefox and WebKit were Playwright's builds, with Firefox's settings set as preferences. Playwright's WebKit for Windows is not Safari. A site deployed on a server was not tried.
+
+These runs and those of Safari used a template with `{token}`. With `{token:post}`, a FluentCMS 1.4.0 host and the site on `http://localhost:3000`, preview was tried in Chromium and in Firefox 155 with their default settings, and works in both.
 
 Safari was checked apart, on a macOS runner of GitHub (macOS 26.7 on arm64), with Safari 27.2 driven by `safaridriver`. It ran a template host, the admin on `https://localhost:5443`, and `npm start` in two places:
 
@@ -388,7 +392,7 @@ docker run -p 3000:3000 --env-file .env.production.local my-site
 - For webhooks, the host must reach the site over `https`.
 - For preview, the admin must be able to frame the site: set the preview template, the preview origin and `FLUENTCMS_ADMIN_ORIGIN` to the deployed addresses.
 - For search engines, set `FLUENTCMS_SITE_ORIGIN` to the public address of the site.
-- The preview starts at `/api/preview?token=…`, so the token reaches the access log of a proxy in front of the site. It reads one draft until it expires. Keep the query of `/api/preview` out of that log, or restrict who reads it.
+- A preview template with `{token:post}` posts the token to `/api/preview`, so a proxy in front of the site has to let that `POST` through. With `{token}` the token is in the address and reaches the access log of the proxy. It reads one draft until it expires: keep the query of `/api/preview` out of that log, or restrict who reads it.
 - The visitor's browser loads images from `FLUENTCMS_URL`, so that address must be public.
 - The cache of `next start` belongs to one instance. A webhook delivery reaches one instance, so the others keep their old pages. Next.js 16.5.3 says that several instances need a cache that all of them share, with tag invalidation coordinated between them, and that in a serverless environment cached entries typically do not persist across requests. See `node_modules/next/dist/docs/app/guides/self-hosting.md` and the [`cacheHandlers` reference](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers). This starter configures none.
 - Pages are stored in memory only (`isrFlushToDisk: false` in `next.config.ts`), 50 MB by default (`cacheMaxMemorySize`), and the least used go first. So the 404 pages of made-up addresses cannot fill the disk, and a restart starts with no stored page: each is made again on its first request, for which the host must answer.
