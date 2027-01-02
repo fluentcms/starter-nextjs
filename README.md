@@ -23,7 +23,7 @@ Take one of the two paths. Keep the host in a folder of its own, outside the sit
 ### From the template
 
 ```bash
-dotnet new install FluentCMS.Templates@1.4.0
+dotnet new install FluentCMS.Templates@1.5.0
 dotnet new fluentcms -n BlogHost --sample blog
 cd BlogHost
 dotnet dev-certs https --trust
@@ -65,7 +65,7 @@ Add a `compose.yaml` beside it:
 ```yaml
 services:
   cms:
-    image: ghcr.io/fluentcms/fluentcms:1.4.0
+    image: ghcr.io/fluentcms/fluentcms:1.5.0
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8443:8443"
@@ -359,6 +359,8 @@ npm run cms:generate -- --url http://localhost:8080
 ```
 
 The script reads the shell's environment, not `.env.local`. `npm run cms:generate -- --url http://localhost:8080 --check` changes nothing and fails when the file is stale.
+
+From FluentCMS 1.5.0, types can also be [defined in the admin](https://github.com/fluentcms/FluentCMS/blob/v1.5.0/docs/runtime-content-types.md) while the host runs. After a change to them, generate the types again from the running host, with `--url`.
 
 To show a type of your own:
 
